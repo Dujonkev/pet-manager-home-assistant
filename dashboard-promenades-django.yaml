@@ -56,8 +56,6 @@ cards:
           integration: pet_manager
           options:
             secondary_info: last-changed
-      exclude:
-        - entity_id: "*_event_*"
     sort:
       method: last_changed
       reverse: true
