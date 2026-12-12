@@ -1,0 +1,35 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Ajouter un animal",
+        "description": "Crée un profil indépendant pour un chien, un chat ou un autre animal.",
+        "data": {
+          "name": "Nom",
+          "species": "Espèce",
+          "breed": "Race",
+          "birth_date": "Date de naissance",
+          "weight_kg": "Poids initial (kg)",
+          "photo": "Photo (URL ou chemin /local/)"
+        }
+      }
+    },
+    "abort": {
+      "already_configured": "Un animal portant cet identifiant existe déjà."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "GPS et traceur de cet animal",
+        "description": "Choisis le GPS du téléphone pour les événements de promenade. Le traceur Tractive peut servir de repli. Les appareils partagés (distributeur et fontaine) ne sont volontairement pas associés à un profil individuel.",
+        "data": {
+          "tracker": "Traceur GPS de l'animal (repli)",
+          "walk_location": "Position GPS prioritaire pour les promenades",
+          "tracker_battery": "Batterie du traceur",
+          "tracker_activity": "Activité du traceur"
+        }
+      }
+    }
+  }
+}
