@@ -21,10 +21,24 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     pet_id = entry.data["pet_id"]
     store = Store(hass, STORAGE_VERSION, f"{DOMAIN}_{pet_id}")
     saved = await store.async_load() or {"records": [], "active_walk": None}
+    records = saved.get("records", [])
+
+    initial_weight = entry.data.get("weight_kg")
+    if not records and initial_weight is not None:
+        records.append({
+            "type": "weight",
+            "value": float(initial_weight),
+            "unit": "kg",
+            "note": "Poids initial du profil",
+            "created_at": dt_util.now().isoformat(),
+        })
+        saved["records"] = records
+        await store.async_save(saved)
+
     pet = {
         "entry": entry,
         "store": store,
-        "records": saved.get("records", []),
+        "records": records,
         "active_walk": saved.get("active_walk"),
     }
     data["pets"][pet_id] = pet
@@ -116,8 +130,6 @@ def _register_services(hass: HomeAssistant) -> None:
             raise vol.Invalid("Démarre une promenade avant d'enregistrer un besoin.")
 
         options = pet["entry"].options
-        # Le téléphone est prioritaire. Si son état n'a pas de coordonnées,
-        # on tente ensuite le traceur de l'animal (repli).
         candidates = [options.get("walk_location"), options.get("tracker")]
         location = {}
         for entity_id in dict.fromkeys(e for e in candidates if e):
