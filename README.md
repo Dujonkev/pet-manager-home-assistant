@@ -2,7 +2,7 @@
 
 Intégration personnalisée Home Assistant pour tenir un carnet indépendant par animal : profil, poids, repas et eau saisis manuellement, événements de santé, promenades et localisation ponctuelle des besoins.
 
-> **Statut :** code préparé et vérifié localement (syntaxe Python et structure du paquet). Il n'a pas encore été installé ni exécuté sur l'instance Home Assistant réelle. Cette version ne doit pas être considérée comme validée en production.
+> **Statut :** préversion 0.4.1. Les fichiers ont été mis à jour sur GitHub, mais cette révision n'a pas encore été testée sur une instance Home Assistant réelle. Sauvegarder Home Assistant avant installation et considérer cette version comme expérimentale.
 
 ## Fonctions
 
