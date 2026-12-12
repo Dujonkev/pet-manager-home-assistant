@@ -17,28 +17,34 @@ def _events(pet):
             events.extend(record.get("events", []))
     active = pet.get("active_walk") or {}
     events.extend(active.get("events", []))
-    return [e for e in events if e.get("latitude") is not None and e.get("longitude") is not None]
+    return [
+        event for event in events
+        if event.get("latitude") is not None and event.get("longitude") is not None
+    ]
+
+
+def _event_id(event):
+    return f"{event.get('created_at', '')}_{event.get('type', '')}"
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, async_add_entities):
     pet_id = entry.data["pet_id"]
     pet = hass.data[DOMAIN]["pets"][pet_id]
-    async_add_entities([
-        PetEventTracker(pet_id, e) for e in _events(pet)
-    ])
-    known = set()
+    initial_events = _events(pet)
+    known = {_event_id(event) for event in initial_events}
+    async_add_entities([PetEventTracker(pet_id, event) for event in initial_events])
 
     @callback
     def add_missing():
-        entities = []
+        new_entities = []
         for event in _events(pet):
-            event_id = f"{event.get('created_at', '')}_{event.get('type', '')}"
+            event_id = _event_id(event)
             if event_id in known:
                 continue
             known.add(event_id)
-            entities.append(PetEventTracker(pet_id, event))
-        if entities:
-            async_add_entities(entities)
+            new_entities.append(PetEventTracker(pet_id, event))
+        if new_entities:
+            async_add_entities(new_entities)
 
     entry.async_on_unload(async_dispatcher_connect(
         hass, f"{SIGNAL_UPDATE}_{pet_id}", add_missing
@@ -56,7 +62,8 @@ class PetEventTracker(TrackerEntity):
         ).hexdigest()[:20]
         self._attr_unique_id = f"{pet_id}_event_{stable}"
         label = "Pipi" if event.get("type") == "pee" else "Selles"
-        self._attr_name = f"{pet_id.title()} — {label} ({event.get('created_at', '')[:16]})"
+        timestamp = event.get("created_at", "")[:16]
+        self._attr_name = f"{pet_id.title()} — {label} ({timestamp})"
 
     @property
     def latitude(self):
@@ -68,8 +75,11 @@ class PetEventTracker(TrackerEntity):
 
     @property
     def extra_state_attributes(self):
-        return {"pet_id": self.pet_id, "event_type": self.event.get("type"),
-                "recorded_at": self.event.get("created_at"),
-                "note": self.event.get("note", ""),
-                "location_entity": self.event.get("location_entity"),
-                "historical_marker": True}
+        return {
+            "pet_id": self.pet_id,
+            "event_type": self.event.get("type"),
+            "recorded_at": self.event.get("created_at"),
+            "note": self.event.get("note", ""),
+            "location_entity": self.event.get("location_entity"),
+            "historical_marker": True,
+        }
