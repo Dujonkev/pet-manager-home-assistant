@@ -1,0 +1,142 @@
+log_weight:
+  name: Enregistrer un poids
+  description: Ajoute une mesure de poids au carnet de l'animal.
+  fields:
+    pet_id:
+      required: true
+      selector:
+        text:
+    weight_kg:
+      required: true
+      selector:
+        number:
+          min: 0
+          max: 200
+          step: 0.1
+          unit_of_measurement: kg
+    note:
+      selector:
+        text:
+          multiline: true
+
+log_meal:
+  name: Enregistrer un repas
+  description: Ajoute une quantité de nourriture consommée.
+  fields:
+    pet_id:
+      required: true
+      selector:
+        text:
+    amount_g:
+      required: true
+      selector:
+        number:
+          min: 0
+          max: 5000
+          step: 1
+          unit_of_measurement: g
+    note:
+      selector:
+        text:
+          multiline: true
+
+log_water:
+  name: Enregistrer de l'eau
+  description: Ajoute une quantité d'eau consommée.
+  fields:
+    pet_id:
+      required: true
+      selector:
+        text:
+    amount_ml:
+      required: true
+      selector:
+        number:
+          min: 0
+          max: 10000
+          step: 1
+          unit_of_measurement: ml
+    note:
+      selector:
+        text:
+          multiline: true
+
+add_health_event:
+  name: Ajouter un événement de santé
+  description: Enregistre un soin, vaccin, médicament ou rendez-vous.
+  fields:
+    pet_id:
+      required: true
+      selector:
+        text:
+    category:
+      required: true
+      selector:
+        select:
+          options:
+            - vaccine
+            - medication
+            - deworming
+            - antiparasitic
+            - vet_visit
+            - examination
+            - other
+    title:
+      required: true
+      selector:
+        text:
+    description:
+      selector:
+        text:
+          multiline: true
+    due_date:
+      selector:
+        date:
+    note:
+      selector:
+        text:
+          multiline: true
+
+start_walk:
+  name: Démarrer une promenade
+  description: Démarre une sortie pour l'animal.
+  fields:
+    pet_id:
+      required: true
+      selector:
+        text:
+
+end_walk:
+  name: Terminer une promenade
+  description: Termine la sortie et archive sa durée et les besoins enregistrés.
+  fields:
+    pet_id:
+      required: true
+      selector:
+        text:
+    note:
+      selector:
+        text:
+          multiline: true
+
+log_potty:
+  name: Enregistrer un besoin
+  description: Enregistre pipi ou caca avec les coordonnées GPS disponibles au moment du clic.
+  fields:
+    pet_id:
+      required: true
+      selector:
+        text:
+    potty_type:
+      required: true
+      selector:
+        select:
+          options:
+            - label: Pipi
+              value: pee
+            - label: Caca
+              value: poop
+    note:
+      selector:
+        text:
+          multiline: true
