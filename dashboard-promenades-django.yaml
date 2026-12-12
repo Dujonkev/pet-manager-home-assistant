@@ -45,8 +45,19 @@ cards:
           data:
             pet_id: django
             potty_type: poop
-  - type: map
-    title: Historique des lieux des besoins
-    hours_to_show: 8760
-    entities:
-      - device_tracker.django_event
+  - type: custom:auto-entities
+    card:
+      type: map
+      title: Historique GPS des besoins de Django
+      hours_to_show: 8760
+    filter:
+      include:
+        - domain: device_tracker
+          integration: pet_manager
+          options:
+            secondary_info: last-changed
+      exclude:
+        - entity_id: "*_event_*"
+    sort:
+      method: last_changed
+      reverse: true
