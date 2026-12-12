@@ -1,0 +1,52 @@
+type: vertical-stack
+cards:
+  - type: entities
+    title: Promenade de Django
+    entities:
+      - entity: sensor.django_promenade_en_cours
+        name: Statut
+      - entity: sensor.django_promenades_aujourd_hui
+        name: Promenades aujourd'hui
+  - type: horizontal-stack
+    cards:
+      - type: button
+        name: Démarrer
+        icon: mdi:play
+        tap_action:
+          action: call-service
+          service: pet_manager.start_walk
+          data:
+            pet_id: django
+      - type: button
+        name: Terminer
+        icon: mdi:stop
+        tap_action:
+          action: call-service
+          service: pet_manager.end_walk
+          data:
+            pet_id: django
+  - type: horizontal-stack
+    cards:
+      - type: button
+        name: Pipi
+        icon: mdi:water
+        tap_action:
+          action: call-service
+          service: pet_manager.log_potty
+          data:
+            pet_id: django
+            potty_type: pee
+      - type: button
+        name: Caca
+        icon: mdi:emoticon-poop
+        tap_action:
+          action: call-service
+          service: pet_manager.log_potty
+          data:
+            pet_id: django
+            potty_type: poop
+  - type: map
+    title: Historique des lieux des besoins
+    hours_to_show: 8760
+    entities:
+      - device_tracker.django_event
