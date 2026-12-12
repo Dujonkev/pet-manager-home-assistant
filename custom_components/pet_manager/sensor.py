@@ -5,13 +5,14 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers.entity import EntityCategory
+from homeassistant.helpers.event import async_track_state_change_event
 
-from .const import DOMAIN, SIGNAL_UPDATE
+from .const import DOMAIN, SIGNAL_UPDATE, CONF_TRACKER_ACTIVITY, CONF_TRACKER_BATTERY
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, async_add_entities):
     pet = hass.data[DOMAIN]["pets"][entry.data["pet_id"]]
-    async_add_entities([
+    entities = [
         PetProfileSensor(entry, pet),
         PetTotalSensor(entry, pet, "weight", "Dernier poids", "kg"),
         PetTotalSensor(entry, pet, "meal", "Dernier repas enregistré", "g"),
@@ -19,7 +20,15 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, async_add_e
         PetTotalSensor(entry, pet, "health_event", "Événements santé", None),
         PetWalkSensor(entry, pet),
         PetWalkCountSensor(entry, pet),
-    ])
+    ]
+    for option_key, suffix, name, icon in (
+        (CONF_TRACKER_BATTERY, "tracker_battery", "Batterie du traceur", "mdi:battery"),
+        (CONF_TRACKER_ACTIVITY, "tracker_activity", "Activité du traceur", "mdi:run"),
+    ):
+        source_entity = entry.options.get(option_key)
+        if source_entity:
+            entities.append(PetLinkedEntitySensor(entry, source_entity, suffix, name, icon))
+    async_add_entities(entities)
 
 
 class PetBaseSensor(SensorEntity):
@@ -131,3 +140,45 @@ class PetWalkCountSensor(PetBaseSensor):
             if parsed and dt_util.as_local(parsed).date() == today:
                 total += 1
         return total
+
+
+class PetLinkedEntitySensor(SensorEntity):
+    """Expose the selected battery/activity sensor as a Pet Manager entity."""
+
+    _attr_has_entity_name = True
+
+    def __init__(self, entry, source_entity: str, suffix: str, name: str, icon: str):
+        self.source_entity = source_entity
+        self._attr_unique_id = f"{entry.data['pet_id']}_{suffix}"
+        self._attr_name = name
+        self._attr_icon = icon
+
+    async def async_added_to_hass(self):
+        self.async_on_remove(async_track_state_change_event(
+            self.hass, [self.source_entity], self._handle_source_change
+        ))
+
+    @callback
+    def _handle_source_change(self, event):
+        self.async_write_ha_state()
+
+    @property
+    def native_value(self):
+        state = self.hass.states.get(self.source_entity)
+        return state.state if state else None
+
+    @property
+    def native_unit_of_measurement(self):
+        state = self.hass.states.get(self.source_entity)
+        return state.attributes.get("unit_of_measurement") if state else None
+
+    @property
+    def extra_state_attributes(self):
+        state = self.hass.states.get(self.source_entity)
+        if not state:
+            return {"source_entity": self.source_entity}
+        return {
+            "source_entity": self.source_entity,
+            "source_friendly_name": state.attributes.get("friendly_name"),
+            "source_last_changed": state.last_changed.isoformat(),
+        }
