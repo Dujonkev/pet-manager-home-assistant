@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import logging
 import uuid
 from pathlib import Path
 
@@ -7,6 +8,7 @@ import voluptuous as vol
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.components.http import StaticPathConfig
 from homeassistant.core import HomeAssistant, ServiceCall
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.helpers.storage import Store
@@ -14,6 +16,8 @@ from homeassistant.helpers.event import async_track_time_change
 from homeassistant.util import dt as dt_util
 
 from .const import DOMAIN, PLATFORMS, SIGNAL_UPDATE, STORAGE_VERSION, CONF_CARE_NOTIFY_SERVICE
+
+_LOGGER = logging.getLogger(__name__)
 
 
 async def async_setup(hass: HomeAssistant, config: dict) -> bool:
@@ -130,11 +134,14 @@ async def _async_check_care_reminders(hass: HomeAssistant, now) -> None:
             if notify_service and "." in notify_service:
                 notify_domain, notify_name = notify_service.split(".", 1)
                 if hass.services.has_service(notify_domain, notify_name):
-                    await hass.services.async_call(
-                        notify_domain, notify_name,
-                        {"title": notification_title, "message": notification_message},
-                        blocking=True,
-                    )
+                    try:
+                        await hass.services.async_call(
+                            notify_domain, notify_name,
+                            {"title": notification_title, "message": notification_message},
+                            blocking=True,
+                        )
+                    except HomeAssistantError:
+                        _LOGGER.exception("Unable to send Pet Manager reminder via %s", notify_service)
             record["reminder_sent"] = True
             changed = True
         if changed:
@@ -183,6 +190,18 @@ def _register_services(hass: HomeAssistant) -> None:
             raise vol.Invalid("Événement introuvable.")
         if "due_date" in call.data and call.data["due_date"] != record.get("due_date"):
             record.pop("reminder_sent", None)
+        reminder_changed = any(
+            key in call.data and call.data[key] != record.get(key)
+            for key in ("title", "due_date")
+        )
+        if reminder_changed and record.get("reminder_sent"):
+            await hass.services.async_call(
+                "persistent_notification", "dismiss",
+                {"notification_id": f"pet_manager_{pet['entry'].data['pet_id']}_{record['id']}"},
+                blocking=True,
+            )
+        if reminder_changed:
+            record.pop("reminder_sent", None)
         for key in ("title", "description", "category", "due_date", "note", "value"):
             if key in call.data:
                 record[key] = call.data[key]
@@ -190,10 +209,16 @@ def _register_services(hass: HomeAssistant) -> None:
 
     async def delete_event(call: ServiceCall):
         pet = get_pet(call)
-        before = len(pet["records"])
-        pet["records"] = [r for r in pet["records"] if r.get("id") != call.data["event_id"]]
-        if len(pet["records"]) == before:
+        record = next((r for r in pet["records"] if r.get("id") == call.data["event_id"]), None)
+        if record is None:
             raise vol.Invalid("Événement introuvable.")
+        if record.get("type") == "health_event" and record.get("reminder_sent"):
+            await hass.services.async_call(
+                "persistent_notification", "dismiss",
+                {"notification_id": f"pet_manager_{pet['entry'].data['pet_id']}_{record['id']}"},
+                blocking=True,
+            )
+        pet["records"].remove(record)
         await save(pet)
 
     async def update_profile(call: ServiceCall):
@@ -208,6 +233,13 @@ def _register_services(hass: HomeAssistant) -> None:
     async def delete_profile(call: ServiceCall):
         pet = get_pet(call)
         entry = pet["entry"]
+        for record in pet["records"]:
+            if record.get("type") == "health_event" and record.get("reminder_sent"):
+                await hass.services.async_call(
+                    "persistent_notification", "dismiss",
+                    {"notification_id": f"pet_manager_{entry.data['pet_id']}_{record['id']}"},
+                    blocking=True,
+                )
         await hass.config_entries.async_remove(entry.entry_id)
         await pet["store"].async_remove()
 
