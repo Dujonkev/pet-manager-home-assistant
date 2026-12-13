@@ -5,6 +5,7 @@ from pathlib import Path
 
 import voluptuous as vol
 from homeassistant.config_entries import ConfigEntry
+from homeassistant.components.http import StaticPathConfig
 from homeassistant.core import HomeAssistant, ServiceCall
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.dispatcher import async_dispatcher_send
@@ -19,9 +20,9 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
     hass.data.setdefault(DOMAIN, {"pets": {}, "services_registered": False})
     card_path = Path(__file__).parent / "www" / "pet-manager-card.js"
     if card_path.is_file():
-        hass.http.register_static_path(
-            "/pet_manager/pet-manager-card.js", str(card_path), cache_headers=False
-        )
+        await hass.http.async_register_static_paths([
+            StaticPathConfig("/pet_manager/pet-manager-card.js", str(card_path), False)
+        ])
     return True
 
 
@@ -87,7 +88,7 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             for name in (
                 "log_weight", "log_meal", "log_water", "add_health_event",
                 "start_walk", "log_potty", "end_walk", "edit_event",
-                "delete_event", "update_profile",
+                "delete_event", "update_profile", "delete_profile",
             ):
                 hass.services.async_remove(DOMAIN, name)
             hass.data[DOMAIN]["services_registered"] = False
@@ -192,6 +193,12 @@ def _register_services(hass: HomeAssistant) -> None:
             if key in call.data:
                 updated[key] = call.data[key]
         hass.config_entries.async_update_entry(entry, data=updated, title=updated.get("name", entry.title))
+
+    async def delete_profile(call: ServiceCall):
+        pet = get_pet(call)
+        entry = pet["entry"]
+        await hass.config_entries.async_remove(entry.entry_id)
+        await pet["store"].async_remove()
 
     async def log_weight(call: ServiceCall):
         await add_record(call, "weight", "weight_kg")
@@ -317,6 +324,9 @@ def _register_services(hass: HomeAssistant) -> None:
             vol.Required("pet_id"): cv.string,
             vol.Required("event_id"): cv.string,
         }),
+        "delete_profile": vol.Schema({
+            vol.Required("pet_id"): cv.string,
+        }),
         "update_profile": vol.Schema({
             vol.Required("pet_id"): cv.string,
             vol.Optional("name"): cv.string,
@@ -338,6 +348,7 @@ def _register_services(hass: HomeAssistant) -> None:
         "edit_event": edit_event,
         "delete_event": delete_event,
         "update_profile": update_profile,
+        "delete_profile": delete_profile,
     }
     for name, handler in handlers.items():
         hass.services.async_register(DOMAIN, name, handler, schema=schemas[name])
