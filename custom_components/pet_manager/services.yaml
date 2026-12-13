@@ -225,3 +225,12 @@ update_profile:
     photo:
       selector:
         text:
+
+delete_profile:
+  name: Supprimer un profil animal
+  description: Supprime le profil, son historique et ses données locales.
+  fields:
+    pet_id:
+      required: true
+      selector:
+        text:
