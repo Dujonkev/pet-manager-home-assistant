@@ -81,6 +81,8 @@ shared_entities:
   - sensor.django_s30d_manual_portions
   - sensor.django_fountain_water_level
   - sensor.django_fountain_leak
+  - sensor.django_s30d_bowl_1
+  - sensor.django_s30d_bowl_2
 ```
 
 Les consommations peuvent être enregistrées manuellement dans la carte de chaque animal. L'attribution automatique n'est pas activée : il faut une donnée identifiant réellement l'animal (RFID, gamelle connectée individuelle ou capteur propre à chaque animal). Un compteur global du distributeur ou de la fontaine ne permet pas de savoir quel chat a mangé ou bu.
