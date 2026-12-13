@@ -84,6 +84,8 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             ):
                 hass.services.async_remove(DOMAIN, name)
             hass.data[DOMAIN]["services_registered"] = False
+            if unsubscribe := hass.data[DOMAIN].pop("reminder_unsub", None):
+                unsubscribe()
     return unloaded
 
 
