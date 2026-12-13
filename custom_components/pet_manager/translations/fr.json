@@ -27,7 +27,12 @@
           "tracker": "Traceur GPS de l'animal (repli)",
           "walk_location": "Position GPS prioritaire pour les promenades",
           "tracker_battery": "Batterie du traceur",
-          "tracker_activity": "Activité du traceur"
+          "tracker_activity": "Activité du traceur",
+          "shared_feeder_remaining": "S30D · Nourriture restante (commun)",
+          "shared_feeder_battery": "S30D · Batterie (commun)",
+          "shared_feeder_portions": "S30D · Portions réglées (commun)",
+          "shared_fountain_level": "Fontaine Tuya · Niveau d'eau (commun)",
+          "shared_fountain_leak": "Fontaine Tuya · Détection de fuite (commun)"
         }
       }
     }
