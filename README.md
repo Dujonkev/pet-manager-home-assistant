@@ -9,6 +9,8 @@
 </p>
 
 <p align="center">
+  <a href="https://github.com/hacs/integration"><img src="https://img.shields.io/badge/HACS-dépôt%20personnalisé-41BDF5.svg" alt="Dépôt personnalisé HACS"></a>
+  <img src="https://img.shields.io/badge/Home%20Assistant-2025.1%2B-blue.svg" alt="Home Assistant 2025.1 ou ultérieur">
   <a href="https://github.com/Dujonkev/pet-manager-home-assistant/actions/workflows/validate.yml"><img src="https://github.com/Dujonkev/pet-manager-home-assistant/actions/workflows/validate.yml/badge.svg?branch=main" alt="Validation GitHub Actions"></a>
   <img src="https://img.shields.io/badge/version-0.5.0--dev-orange" alt="Version 0.5.0 en développement">
   <img src="https://img.shields.io/badge/langue-fran%C3%A7ais-blue" alt="Interface en français">
@@ -53,6 +55,8 @@ Pet Manager garde un dossier séparé pour chaque animal : profil, poids, repas,
 ## Installation
 
 ### Avec HACS
+
+[![Ouvrir dans HACS](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=Dujonkev&repository=pet-manager-home-assistant&category=integration)
 
 Tant que le dépôt n'est pas dans la liste officielle HACS, ajoutez-le comme dépôt personnalisé ([instructions HACS](https://hacs.dev/docs/faq/custom_repositories/)) :
 
@@ -168,8 +172,13 @@ Ces contrôles automatisés ne valident pas chaque installation, entité ou appa
 - Les rappels push dépendent d'un service `notify` présent et sélectionné dans les options du profil.
 - La carte des promenades dépend de la carte HACS auto-entities.
 
+## Versions
+
+Consultez le [journal des versions](CHANGELOG.md). La fiche HACS est présentée dans [`info.md`](info.md).
+
 ## Aide et contribution
 
 Pour signaler un problème, ouvrez une [issue](https://github.com/Dujonkev/pet-manager-home-assistant/issues) en indiquant votre version de Home Assistant, la version de Pet Manager et les étapes pour reproduire le problème. Retirez les jetons, adresses et données personnelles des journaux partagés.
 
 Les étapes de développement et les vérifications à lancer sont décrites dans [`CONTRIBUTING.md`](CONTRIBUTING.md).
+

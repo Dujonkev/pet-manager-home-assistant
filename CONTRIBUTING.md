@@ -63,3 +63,4 @@ Les vérifications automatisées ne remplacent pas un essai manuel sur une insta
 ## Pull requests
 
 Une pull request utile décrit le problème, le changement apporté et la manière dont il a été vérifié. Indiquez explicitement si une vérification manuelle Home Assistant reste à faire.
+

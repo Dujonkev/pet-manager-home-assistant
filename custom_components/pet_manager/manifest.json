@@ -4,7 +4,9 @@
   "version": "0.5.0",
   "documentation": "https://github.com/Dujonkev/pet-manager-home-assistant",
   "issue_tracker": "https://github.com/Dujonkev/pet-manager-home-assistant/issues",
-  "codeowners": [],
+  "codeowners": [
+    "@Dujonkev"
+  ],
   "config_flow": true,
   "iot_class": "local_push",
   "requirements": []
