@@ -47,7 +47,7 @@ type: custom:pet-manager-card
 pet_id: django
 ```
 
-Ajouter une carte par animal en remplaçant `django` par son identifiant. La carte retrouve automatiquement les capteurs de profil et de journal à partir de leur attribut `pet_id`, sans supposer leurs identifiants générés par Home Assistant. Elle permet de modifier le nom, l'espèce, la race, la date de naissance, le poids et la photo. Les photos sont compressées avant d'être stockées dans la configuration de l'intégration. Le bouton de suppression du profil supprime également son historique : confirmation obligatoire dans l'interface.
+Ajouter une carte par animal en remplaçant `django` par son identifiant. La carte retrouve automatiquement les capteurs de profil et de journal à partir de leur attribut `pet_id`, sans supposer leurs identifiants générés par Home Assistant. Elle permet de modifier le nom, l'espèce, la race, la date de naissance, le poids et la photo. Les photos sont compressées en JPEG (640 px maximum), limitées à 2 Mo et stockées dans `/config/www/pet_manager/` ; le profil conserve uniquement le chemin `/local/pet_manager/...`. La photo locale est supprimée avec le profil. Le bouton de suppression du profil supprime également son historique : confirmation obligatoire dans l'interface.
 
 ## Rappels de soins
 
