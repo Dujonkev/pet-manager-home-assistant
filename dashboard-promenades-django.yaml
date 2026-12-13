@@ -2,8 +2,8 @@ type: vertical-stack
 cards:
   - type: markdown
     content: |
-      # 🐾 Promenade de Django
-      Suivi des sorties, besoins et positions GPS.
+      # 🐾 Promenades de Django
+      Démarre une sortie, note les besoins manuellement et retrouve les points GPS enregistrés. **Aucun suivi GPS continu.**
 
   - type: grid
     columns: 2
@@ -27,12 +27,19 @@ cards:
     card:
       type: markdown
       content: |
-        ## 🟢 Django est en promenade !
-        **Départ :** {{ state_attr('sensor.django_promenade_en_cours', 'started_at') | as_timestamp | timestamp_custom('%H:%M', true) if state_attr('sensor.django_promenade_en_cours', 'started_at') else 'Heure indisponible' }}
+        ## 🟢 Promenade en cours
+        **Départ :** {{ as_timestamp(state_attr('sensor.django_promenade_en_cours', 'started_at')) | timestamp_custom('%H:%M', true) if state_attr('sensor.django_promenade_en_cours', 'started_at') else 'Indisponible' }}
 
-        **Besoins enregistrés**
-        - 💧 Pipi : {{ (state_attr('sensor.django_promenade_en_cours', 'events') or []) | selectattr('type', 'eq', 'pee') | list | count }}
-        - 💩 Caca : {{ (state_attr('sensor.django_promenade_en_cours', 'events') or []) | selectattr('type', 'eq', 'poop') | list | count }}
+        **Durée :** {{ ((as_timestamp(now()) - as_timestamp(state_attr('sensor.django_promenade_en_cours', 'started_at'))) / 60) | int(0) if state_attr('sensor.django_promenade_en_cours', 'started_at') else 0 }} min
+
+        {% set events = state_attr('sensor.django_promenade_en_cours', 'events') or [] %}
+        **Besoins enregistrés :** 💧 {{ events | selectattr('type', 'eq', 'pee') | list | count }} pipi · 💩 {{ events | selectattr('type', 'eq', 'poop') | list | count }} caca
+
+        {% if events and events[-1].get('location_entity') %}
+        **Dernière source GPS :** {{ events[-1].get('location_entity') }}
+        {% else %}
+        **GPS :** aucun point enregistré pour le moment.
+        {% endif %}
 
   - type: conditional
     conditions:
@@ -41,67 +48,81 @@ cards:
     card:
       type: markdown
       content: |
-        ### ⚪ Aucune promenade en cours
-        Démarre une sortie pour enregistrer le trajet et les besoins.
+        ## ⚪ Aucune promenade en cours
+        Démarre une sortie pour activer l'enregistrement manuel des besoins.
 
-  - type: grid
-    columns: 2
-    square: false
-    cards:
-      - type: button
-        name: Démarrer
-        icon: mdi:play-circle
-        show_state: false
-        tap_action:
-          action: call-service
-          service: pet_manager.start_walk
-          data:
-            pet_id: django
-        hold_action:
-          action: none
-      - type: button
-        name: Terminer
-        icon: mdi:stop-circle
-        show_state: false
-        tap_action:
-          action: call-service
-          service: pet_manager.end_walk
-          data:
-            pet_id: django
-        hold_action:
-          action: none
+  - type: conditional
+    conditions:
+      - entity: sensor.django_promenade_en_cours
+        state: "À l'arrêt"
+    card:
+      type: button
+      name: Démarrer une promenade
+      icon: mdi:play-circle
+      icon_height: 42px
+      tap_action:
+        action: call-service
+        service: pet_manager.start_walk
+        data:
+          pet_id: django
+      hold_action:
+        action: none
 
-  - type: grid
-    columns: 2
-    square: false
-    cards:
-      - type: button
-        name: Enregistrer un pipi
-        icon: mdi:water
-        show_state: false
-        tap_action:
-          action: call-service
-          service: pet_manager.log_potty
-          data:
-            pet_id: django
-            potty_type: pee
-      - type: button
-        name: Enregistrer un caca
-        icon: mdi:emoticon-poop
-        show_state: false
-        tap_action:
-          action: call-service
-          service: pet_manager.log_potty
-          data:
-            pet_id: django
-            potty_type: poop
+  - type: conditional
+    conditions:
+      - entity: sensor.django_promenade_en_cours
+        state: "En cours"
+    card:
+      type: button
+      name: Terminer et enregistrer la promenade
+      icon: mdi:stop-circle
+      icon_height: 42px
+      tap_action:
+        action: call-service
+        service: pet_manager.end_walk
+        confirmation:
+          text: Terminer la promenade de Django ?
+        data:
+          pet_id: django
+      hold_action:
+        action: none
+
+  - type: conditional
+    conditions:
+      - entity: sensor.django_promenade_en_cours
+        state: "En cours"
+    card:
+      type: grid
+      columns: 2
+      square: false
+      cards:
+        - type: button
+          name: Enregistrer un pipi
+          icon: mdi:water
+          icon_height: 36px
+          tap_action:
+            action: call-service
+            service: pet_manager.log_potty
+            data:
+              pet_id: django
+              potty_type: pee
+        - type: button
+          name: Enregistrer un caca
+          icon: mdi:emoticon-poop
+          icon_height: 36px
+          tap_action:
+            action: call-service
+            service: pet_manager.log_potty
+            data:
+              pet_id: django
+              potty_type: poop
 
   - type: custom:auto-entities
     card:
       type: map
-      title: 📍 Positions GPS de Django
+      title: 📍 Historique GPS des besoins
       hours_to_show: 8760
-      default_zoom: 16
+      default_zoom: 15
       auto_fit: true
     filter:
       include:
@@ -134,7 +155,16 @@ cards:
 
   - type: markdown
     content: |
-      ### ℹ️ Fonctionnement
-      - Démarre une promenade avant d'enregistrer un pipi ou un caca.
-      - Les coordonnées GPS sont enregistrées si une entité de localisation (téléphone ou traceur) est configurée dans les options de Pet Manager.
-      - Les positions GPS restent visibles dans la carte après la fin de la sortie.
+      ## 🗓️ Dernières promenades
+      {% set records = state_attr('sensor.django_evenements', 'records') or [] %}
+      {% set walks = records | selectattr('type', 'eq', 'walk') | list | reverse | list %}
+      {% if walks %}
+      {% for walk in walks[:5] %}
+      - **{{ as_timestamp(walk.created_at) | timestamp_custom('%d/%m à %H:%M', true) if walk.created_at else 'Date inconnue' }}** — {{ (walk.duration_seconds | int(0) / 60) | round(0) | int }} min · 💧 {{ walk.pee_count | default(0) }} · 💩 {{ walk.poop_count | default(0) }}
+      {% endfor %}
+      {% else %}
+      Aucune promenade terminée enregistrée.
+      {% endif %}
+
+      ---
+      **GPS ponctuel :** les coordonnées sont lues uniquement au clic sur Pipi ou Caca, en privilégiant la source configurée dans les options Pet Manager puis le traceur de secours. Si aucune position n'est disponible, le besoin est quand même enregistré sans coordonnées.
