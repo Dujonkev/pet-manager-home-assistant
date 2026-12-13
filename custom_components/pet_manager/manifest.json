@@ -1,7 +1,7 @@
 {
   "domain": "pet_manager",
   "name": "Pet Manager",
-  "version": "0.4.1",
+  "version": "0.5.0",
   "documentation": "https://github.com/Dujonkev/pet-manager-home-assistant",
   "issue_tracker": "https://github.com/Dujonkev/pet-manager-home-assistant/issues",
   "codeowners": [],
