@@ -52,8 +52,8 @@ Ajouter une carte par animal en remplaçant `django` par son identifiant. Les en
 ```yaml
 type: custom:pet-manager-card
 pet_id: django
-profile_entity: sensor.django_profil
-events_entity: sensor.django_evenements
+profile_entity: sensor.django_profile
+events_entity: sensor.django_events
 ```
 
 La carte permet de modifier le nom, l'espèce, la race, la date de naissance, le poids et la photo. Les photos sont compressées avant d'être stockées dans la configuration de l'intégration. Le bouton de suppression du profil supprime également son historique : confirmation obligatoire dans l'interface.
@@ -76,13 +76,12 @@ Exemple de carte Django avec les mesures communes :
 type: custom:pet-manager-card
 pet_id: django
 shared_entities:
-  - sensor.django_s30d_food_remaining
-  - sensor.django_s30d_battery
-  - sensor.django_s30d_manual_portions
-  - sensor.django_fountain_water_level
-  - sensor.django_fountain_leak
-  - sensor.django_s30d_bowl_1
-  - sensor.django_s30d_bowl_2
+  - sensor.s30d_food_remaining
+  - sensor.s30d_battery
+  - number.s30d_manual_feed_portions
+  - sensor.fontaine_a_eaux_niveau_d_eau
+  - binary_sensor.fuite_gamelle_water_leak
+  # Ajouter ici les deux entités des bols choisies dans les options
 ```
 
 Les consommations peuvent être enregistrées manuellement dans la carte de chaque animal. L'attribution automatique n'est pas activée : il faut une donnée identifiant réellement l'animal (RFID, gamelle connectée individuelle ou capteur propre à chaque animal). Un compteur global du distributeur ou de la fontaine ne permet pas de savoir quel chat a mangé ou bu.
