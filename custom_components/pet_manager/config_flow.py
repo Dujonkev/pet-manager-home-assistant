@@ -83,12 +83,16 @@ class PetManagerOptionsFlow(config_entries.OptionsFlow):
                 options=notify_services, mode=selector.SelectSelectorMode.DROPDOWN
             )) if notify_services else selector.TextSelector()
         )
+        def option_key(key, fallback=None):
+            value = current.get(key, fallback)
+            return vol.Optional(key, default=value) if value is not None else vol.Optional(key)
+
         schema_fields = {
-            vol.Optional(CONF_CARE_NOTIFY_SERVICE, default=current.get(CONF_CARE_NOTIFY_SERVICE)): notify_selector,
-            vol.Optional(CONF_TRACKER, default=current.get(CONF_TRACKER)): entity,
-            vol.Optional(CONF_WALK_LOCATION, default=current.get(CONF_WALK_LOCATION)): entity,
-            vol.Optional(CONF_TRACKER_BATTERY, default=current.get(CONF_TRACKER_BATTERY)): sensors,
-            vol.Optional(CONF_TRACKER_ACTIVITY, default=current.get(CONF_TRACKER_ACTIVITY)): sensors,
+            option_key(CONF_CARE_NOTIFY_SERVICE): notify_selector,
+            option_key(CONF_TRACKER): entity,
+            option_key(CONF_WALK_LOCATION): entity,
+            option_key(CONF_TRACKER_BATTERY): sensors,
+            option_key(CONF_TRACKER_ACTIVITY): sensors,
         }
         if self.config_entry.data.get("pet_id") == "django":
             schema_fields.update({
@@ -97,7 +101,7 @@ class PetManagerOptionsFlow(config_entries.OptionsFlow):
                 vol.Optional(CONF_SHARED_FEEDER_PORTIONS, default=current.get(CONF_SHARED_FEEDER_PORTIONS, "number.s30d_manual_feed_portions")): numbers,
                 vol.Optional(CONF_SHARED_FOUNTAIN_LEVEL, default=current.get(CONF_SHARED_FOUNTAIN_LEVEL, "sensor.fontaine_a_eaux_niveau_d_eau")): sensors,
                 vol.Optional(CONF_SHARED_FOUNTAIN_LEAK, default=current.get(CONF_SHARED_FOUNTAIN_LEAK, "binary_sensor.fuite_gamelle_water_leak")): binary_sensors,
-                vol.Optional(CONF_SHARED_FEEDER_BOWL_1, default=current.get(CONF_SHARED_FEEDER_BOWL_1)): sensors,
-                vol.Optional(CONF_SHARED_FEEDER_BOWL_2, default=current.get(CONF_SHARED_FEEDER_BOWL_2)): sensors,
+                option_key(CONF_SHARED_FEEDER_BOWL_1): sensors,
+                option_key(CONF_SHARED_FEEDER_BOWL_2): sensors,
             })
         return self.async_show_form(step_id="init", data_schema=vol.Schema(schema_fields))
