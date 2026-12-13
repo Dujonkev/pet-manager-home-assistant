@@ -66,7 +66,22 @@ Ces notifications sont visibles dans Home Assistant. Elles ne sont pas automatiq
 
 ## Distributeur HGSmart S30D et fontaine Tuya
 
-Les consommations peuvent être enregistrées manuellement dans la carte de chaque animal. L'attribution automatique n'est activée pour aucun appareil partagé : il faut d'abord disposer d'une donnée qui identifie réellement l'animal (RFID, gamelle connectée individuelle ou capteur propre à chaque animal). Un compteur global du distributeur ou de la fontaine ne permet pas de savoir quel chat a mangé ou bu.
+Les capteurs partagés connus sont préconfigurés dans les options du profil Django : nourriture restante, batterie et portions du S30D, niveau d'eau et détection de fuite de la fontaine. Ils sont exposés comme capteurs Pet Manager et peuvent être affichés dans la carte. Les identifiants sont vérifiés dans la liste des entités au moment de la configuration.
+
+Exemple de carte Django avec les mesures communes :
+
+```yaml
+type: custom:pet-manager-card
+pet_id: django
+shared_entities:
+  - sensor.django_s30d_food_remaining
+  - sensor.django_s30d_battery
+  - sensor.django_s30d_manual_portions
+  - sensor.django_fountain_water_level
+  - sensor.django_fountain_leak
+```
+
+Les consommations peuvent être enregistrées manuellement dans la carte de chaque animal. L'attribution automatique n'est pas activée : il faut une donnée identifiant réellement l'animal (RFID, gamelle connectée individuelle ou capteur propre à chaque animal). Un compteur global du distributeur ou de la fontaine ne permet pas de savoir quel chat a mangé ou bu.
 
 ## Services
 
@@ -93,5 +108,5 @@ Les tests statiques ne remplacent pas un test de démarrage et d'utilisation sur
 ## Limites restantes
 
 - Tests d'intégration Home Assistant et validation sur instance réelle.
-- Attribution automatique des consommations S30D/fontaine uniquement si des capteurs identifiants chaque animal sont disponibles.
+- Attribution automatique des consommations S30D/fontaine uniquement si des capteurs identifiants chaque animal sont disponibles. Les données communes sont déjà exposées séparément.
 - Notifications push mobiles : nécessite de sélectionner un service notify réellement présent dans cette installation.
