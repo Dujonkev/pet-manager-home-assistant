@@ -1,5 +1,11 @@
 # Journal des versions
 
+## 0.5.1 — correctif de la carte
+
+- Correction du bouton « Supprimer le profil » : il ne déclenche plus par erreur la suppression d'un événement.
+- La suppression d'un événement reste limitée aux boutons de l'historique.
+
+
 Les changements de la version en cours de développement peuvent évoluer avant publication.
 
 ## 0.4.1 — branche principale
