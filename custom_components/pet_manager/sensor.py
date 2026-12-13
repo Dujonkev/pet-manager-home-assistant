@@ -204,7 +204,15 @@ class PetLinkedEntitySensor(SensorEntity):
     @property
     def native_value(self):
         state = self.hass.states.get(self.source_entity)
-        return state.state if state else None
+        if state is None or state.state in ("unknown", "unavailable"):
+            return None
+        unit = state.attributes.get("unit_of_measurement")
+        if unit is not None:
+            try:
+                return float(state.state)
+            except (TypeError, ValueError):
+                return None
+        return state.state
 
     @property
     def native_unit_of_measurement(self):
