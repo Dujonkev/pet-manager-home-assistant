@@ -49,7 +49,8 @@ class PetManagerCard extends HTMLElement {
     const rows = records.slice().reverse().map(r => {
       const label = r.title || ({weight:"Poids",meal:"Repas",water:"Eau",health_event:"Soin",walk:"Promenade"}[r.type] || r.type);
       const when = r.created_at ? new Date(r.created_at).toLocaleString("fr-FR") : "";
-      return '<div class="event"><div><b>'+e(label)+'</b><small>'+e(when)+(r.due_date ? " · échéance "+e(r.due_date) : "")+'</small>'+
+      const amount = r.value !== undefined ? '<p><b>'+e(r.value)+' '+e(r.unit || '')+'</b></p>' : '';
+      return '<div class="event"><div><b>'+e(label)+'</b><small>'+e(when)+(r.due_date ? " · échéance "+e(r.due_date) : "")+'</small>'+amount+
         (r.note ? '<p>'+e(r.note)+'</p>' : '')+'</div><div><button class="edit" data-id="'+e(r.id)+'">Modifier</button> <button class="delete" data-id="'+e(r.id)+'">×</button></div></div>';
     }).join("");
     this.shadowRoot.innerHTML =
@@ -103,6 +104,12 @@ class PetManagerCard extends HTMLElement {
       const title = prompt("Intitulé",r.title || ""); if (title===null) return;
       const note = prompt("Note",r.note || ""); if (note===null) return;
       const data = {event_id:r.id,title,note};
+      if (r.value !== undefined) {
+        const amount = prompt("Valeur ("+(r.unit || "")+")",String(r.value));
+        if (amount===null) return;
+        if (!Number.isFinite(Number(amount)) || Number(amount)<0) { alert("Valeur invalide."); return; }
+        data.value=Number(amount);
+      }
       if (r.due_date) { const due = prompt("Échéance AAAA-MM-JJ",r.due_date); if (due===null) return; data.due_date=due; }
       await this.call("edit_event",data);
     });
