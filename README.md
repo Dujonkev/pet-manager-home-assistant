@@ -61,7 +61,7 @@ Tant que le dépôt n'est pas dans la liste officielle HACS, ajoutez-le comme d�
 3. Ajoutez `Dujonkev/pet-manager-home-assistant`, avec la catégorie **Intégration**.
 4. Recherchez **Pet Manager**, installez-le, puis redémarrez Home Assistant.
 
-HACS installe la branche par défaut du dépôt. Pour essayer la version 0.5.0 en développement avant sa fusion, utilisez le téléchargement ZIP de la branche `feature/pet-manager-complete) ou attendez sa publication dans la branche `main`.
+HACS installe la branche par défaut du dépôt. Pour essayer la version 0.5.0 en développement avant sa fusion, téléchargez [l'archive ZIP de la branche 0.5.0](https://github.com/Dujonkev/pet-manager-home-assistant/archive/refs/heads/feature/pet-manager-complete.zip) ou attendez sa publication dans la branche `main`.
 
 ### Installation manuelle
 
@@ -131,7 +131,7 @@ Les services sont disponibles sous le domaine `pet_manager`. `pet_id` est requis
 | `log_weight` | `weight_kg` requis; `note` facultatif |
 | `log_meal` | `amount_g` requis; `note` facultatif |
 | `log_water` | `amount_ml` requis; `note` facultatif |
-| `add_health_event` | `category` et `title) requis; `description`, `due_date`, `note` facultatifs |
+| `add_health_event` | `category` et `title` requis; `description`, `due_date`, `note` facultatifs |
 | `edit_event` | `event_id` requis; champs de l'événement à modifier |
 | `delete_event` | `event_id` requis |
 | `update_profile` | champs du profil à modifier |
