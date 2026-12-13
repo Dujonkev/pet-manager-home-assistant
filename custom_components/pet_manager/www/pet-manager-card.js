@@ -96,7 +96,7 @@ class PetManagerCard extends HTMLElement {
       const field = k==="weight"?"weight_kg":k==="meal"?"amount_g":"amount_ml";
       await this.call(service, {[field]:v,note:d.get("note") || ""}); ev.currentTarget.reset();
     };
-    this.shadowRoot.querySelectorAll(".delete").forEach(b => b.onclick = async () => {
+    this.shadowRoot.querySelectorAll(".event .delete").forEach(b => b.onclick = async () => {
       if (confirm("Supprimer cet événement ?")) await this.call("delete_event",{event_id:b.dataset.id});
     });
     this.shadowRoot.querySelectorAll(".edit").forEach(b => b.onclick = async () => {
