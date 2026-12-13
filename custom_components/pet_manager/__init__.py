@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import uuid
+from pathlib import Path
 
 import voluptuous as vol
 from homeassistant.config_entries import ConfigEntry
@@ -16,6 +17,11 @@ from .const import DOMAIN, PLATFORMS, SIGNAL_UPDATE, STORAGE_VERSION
 
 async def async_setup(hass: HomeAssistant, config: dict) -> bool:
     hass.data.setdefault(DOMAIN, {"pets": {}, "services_registered": False})
+    card_path = Path(__file__).parent / "www" / "pet-manager-card.js"
+    if card_path.is_file():
+        hass.http.register_static_path(
+            "/pet_manager/pet-manager-card.js", str(card_path), cache_headers=False
+        )
     return True
 
 
@@ -62,6 +68,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             hass, lambda now: hass.async_create_task(_async_check_care_reminders(hass, now)),
             hour=8, minute=0, second=0
         )
+    hass.async_create_task(_async_check_care_reminders(hass, dt_util.now()))
 
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     entry.async_on_unload(entry.add_update_listener(_async_update_listener))
@@ -162,6 +169,8 @@ def _register_services(hass: HomeAssistant) -> None:
         record = next((r for r in pet["records"] if r.get("id") == call.data["event_id"]), None)
         if record is None:
             raise vol.Invalid("Événement introuvable.")
+        if "due_date" in call.data and call.data["due_date"] != record.get("due_date"):
+            record.pop("reminder_sent", None)
         for key in ("title", "description", "category", "due_date", "note", "value"):
             if key in call.data:
                 record[key] = call.data[key]
@@ -183,7 +192,6 @@ def _register_services(hass: HomeAssistant) -> None:
             if key in call.data:
                 updated[key] = call.data[key]
         hass.config_entries.async_update_entry(entry, data=updated, title=updated.get("name", entry.title))
-        await save(pet)
 
     async def log_weight(call: ServiceCall):
         await add_record(call, "weight", "weight_kg")
@@ -303,7 +311,7 @@ def _register_services(hass: HomeAssistant) -> None:
             vol.Optional("category"): cv.string,
             vol.Optional("due_date"): cv.string,
             vol.Optional("note"): cv.string,
-            vol.Optional("value"): vol.Coerce(float),
+            vol.Optional("value"): vol.All(vol.Coerce(float), vol.Range(min=0)),
         }),
         "delete_event": vol.Schema({
             vol.Required("pet_id"): cv.string,
