@@ -37,6 +37,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     initial_weight = entry.data.get("weight_kg")
     if not records and initial_weight is not None:
         records.append({
+            "id": uuid.uuid4().hex,
             "type": "weight",
             "value": float(initial_weight),
             "unit": "kg",
@@ -245,6 +246,7 @@ def _register_services(hass: HomeAssistant) -> None:
         duration = max(0, int((ended - started).total_seconds())) if started else 0
         events = walk["events"]
         pet["records"].append({
+            "id": uuid.uuid4().hex,
             "type": "walk",
             "created_at": ended.isoformat(),
             "started_at": walk["started_at"],
