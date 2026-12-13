@@ -20,7 +20,7 @@ class PetManagerRepositoryTests(unittest.TestCase):
 
     def test_profile_and_event_management_services_exist(self):
         source = (COMPONENT / "__init__.py").read_text(encoding="utf-8")
-        for service in ("update_profile", "edit_event", "delete_event"):
+        for service in ("update_profile", "delete_profile", "edit_event", "delete_event"):
             self.assertIn(f'"{service}"', source)
             self.assertIn(f"async def {service}", source)
 
@@ -30,10 +30,21 @@ class PetManagerRepositoryTests(unittest.TestCase):
         self.assertIn("hour=8, minute=0, second=0", source)
         self.assertIn('"persistent_notification", "create"', source)
 
+    def test_dashboard_card_and_event_sensor_exist(self):
+        card = COMPONENT / "www" / "pet-manager-card.js"
+        self.assertTrue(card.is_file())
+        sensor = (COMPONENT / "sensor.py").read_text(encoding="utf-8")
+        self.assertIn("class PetEventsSensor", sensor)
+
+    def test_static_card_uses_current_async_http_registration(self):
+        source = (COMPONENT / "__init__.py").read_text(encoding="utf-8")
+        self.assertIn("async_register_static_paths", source)
+        self.assertNotIn("register_static_path(", source)
+
     def test_service_descriptions_include_management_actions(self):
         import yaml
         services = yaml.safe_load((COMPONENT / "services.yaml").read_text(encoding="utf-8"))
-        for service in ("update_profile", "edit_event", "delete_event"):
+        for service in ("update_profile", "delete_profile", "edit_event", "delete_event"):
             self.assertIn(service, services)
 
 
