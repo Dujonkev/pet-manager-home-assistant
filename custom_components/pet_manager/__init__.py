@@ -25,7 +25,7 @@ _LOGGER = logging.getLogger(__name__)
 async def async_setup(hass: HomeAssistant, config: dict) -> bool:
     hass.data.setdefault(DOMAIN, {"pets": {}, "services_registered": False})
     card_path = Path(__file__).parent / "www" / "pet-manager-card.js"
-    if card_path.is_file():
+    if card_path.is_file() and hass.http is not None:
         await hass.http.async_register_static_paths([
             StaticPathConfig("/pet_manager/pet-manager-card.js", str(card_path), False)
         ])
@@ -421,3 +421,4 @@ def _register_services(hass: HomeAssistant) -> None:
     }
     for name, handler in handlers.items():
         hass.services.async_register(DOMAIN, name, handler, schema=schemas[name])
+
