@@ -13,8 +13,8 @@ from homeassistant.setup import async_setup_component
 from homeassistant.util import dt as dt_util
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
-from custom_components.pet_manager import _async_check_care_reminders
 from custom_components.pet_manager.const import DOMAIN, CONF_CARE_NOTIFY_SERVICE
+from custom_components.pet_manager.device_tracker import _event_id
 
 
 @pytest.fixture(autouse=True)
@@ -43,6 +43,21 @@ def event_sensor(hass):
         if state.attributes.get("pet_id") == "django"
         and isinstance(state.attributes.get("records"), list)
     )
+
+
+@pytest.mark.asyncio
+async def test_options_flow_loads_without_constructor_error(hass):
+    entry = await setup_pet(hass)
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+    assert result["type"] == "form"
+    assert result["step_id"] == "init"
+
+
+@pytest.mark.asyncio
+async def test_gps_events_with_same_timestamp_have_distinct_ids():
+    first = {"id": "event-one", "created_at": "2026-12-13T10:00:00+01:00", "type": "pee"}
+    second = {"id": "event-two", "created_at": "2026-12-13T10:00:00+01:00", "type": "pee"}
+    assert _event_id(first) != _event_id(second)
 
 
 @pytest.mark.asyncio
@@ -104,7 +119,6 @@ async def test_due_care_reminder_creates_persistent_and_mobile_notification(hass
     await hass.async_block_till_done()
     record = event_sensor(hass).attributes["records"][-1]
 
-    await _async_check_care_reminders(hass, dt_util.now())
     reminded = next(r for r in event_sensor(hass).attributes["records"] if r["id"] == record["id"])
     assert reminded["reminder_sent"] is True
     notify.assert_awaited_once()
