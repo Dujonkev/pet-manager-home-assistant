@@ -32,6 +32,11 @@ class PetManagerCard extends HTMLElement {
     const p = this._hass.states[this.config.profile_entity || ("sensor."+pet+"_profil")]?.attributes || {};
     const records = this._hass.states[this.config.events_entity || ("sensor."+pet+"_evenements")]?.attributes?.records || [];
     const e = this.esc.bind(this);
+    const shared = (this.config.shared_entities || []).map(id => {
+      const state = this._hass.states[id];
+      return '<div><b>' + e(state?.attributes?.friendly_name || id) + '</b><small>' +
+        e(state?.state || 'indisponible') + ' ' + e(state?.attributes?.unit_of_measurement || '') + '</small></div>';
+    }).join('');
     const rows = records.slice().reverse().map(r => {
       const label = r.title || ({weight:"Poids",meal:"Repas",water:"Eau",health_event:"Soin",walk:"Promenade"}[r.type] || r.type);
       const when = r.created_at ? new Date(r.created_at).toLocaleString("fr-FR") : "";
@@ -42,6 +47,7 @@ class PetManagerCard extends HTMLElement {
       '<style>:host{display:block;color:var(--primary-text-color)}.card{padding:16px;background:var(--ha-card-background,var(--card-background-color));border-radius:12px;box-shadow:var(--ha-card-box-shadow)}header{display:flex;gap:14px;align-items:center;margin-bottom:12px}.avatar{width:64px;height:64px;object-fit:cover;border-radius:50%;background:var(--secondary-background-color)}h2{margin:0 0 4px;font-size:20px}small,.muted{display:block;color:var(--secondary-text-color);font-size:12px}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px}label{display:flex;flex-direction:column;gap:5px;font-size:13px;margin:8px 0}input,select,textarea{box-sizing:border-box;width:100%;padding:9px;border:1px solid var(--divider-color);border-radius:8px;background:var(--secondary-background-color);color:var(--primary-text-color)}button{border:0;border-radius:8px;padding:9px 12px;background:var(--primary-color);color:var(--text-primary-color);cursor:pointer}button.secondary,.edit{background:var(--secondary-background-color);color:var(--primary-text-color)}.delete{background:var(--error-color)}form{padding:12px;border:1px solid var(--divider-color);border-radius:10px;margin:12px 0}form h3{margin:0 0 8px}.toolbar{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0}.event{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:10px 0;border-bottom:1px solid var(--divider-color)}.event p{margin:4px 0}.hint{font-size:12px;color:var(--secondary-text-color)}details{margin-top:12px}summary{cursor:pointer;font-weight:600;padding:8px 0}</style>'+
       '<ha-card class="card"><header>'+(p.photo?'<img class="avatar" src="'+e(p.photo)+'">':'<div class="avatar" style="display:grid;place-items:center">🐾</div>')+
       '<div><h2>'+e(p.name || pet)+'</h2><span class="muted">'+e(p.species || "Animal")+(p.breed?" · "+e(p.breed):"")+'</span><small>'+records.length+' événement(s)</small></div></header>'+
+      (this.config.shared_entities?.length ? '<details><summary>Equipements partagés</summary><div class="grid">'+shared+'</div></details>' : '')+
       '<div class="toolbar"><button id="profile">Modifier le profil</button><button id="health" class="secondary">Ajouter un soin</button><button id="remove-profile" class="delete">Supprimer le profil</button></div>'+
       '<form id="profile-form" hidden><h3>Profil</h3><div class="grid">'+
       '<label>Nom<input name="name" required value="'+e(p.name || pet)+'"></label>'+
