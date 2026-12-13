@@ -118,7 +118,9 @@ async def _async_check_care_reminders(hass: HomeAssistant, now) -> None:
                 due_date = date.fromisoformat(str(due)[:10])
             except ValueError:
                 continue
-            if due_date > now.date():
+            if due_date > now.date() or (
+                due_date == now.date() and (now.hour, now.minute) < (8, 0)
+            ):
                 continue
             animal = pet["entry"].data.get("name", "Animal")
             title = record.get("title", "Soin à effectuer")
