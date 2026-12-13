@@ -1,76 +1,124 @@
-# Pet Manager — préversion 0.4.1
+# Pet Manager
 
 <p align="center">
-  <img src="https://raw.githubusercontent.com/Dujonkev/pet-manager-home-assistant/main/1797117130365.png" alt="Logo Pet Manager" width="520">
+  <img src="https://raw.githubusercontent.com/Dujonkev/pet-manager-home-assistant/main/1797117130365.png" alt="Logo Pet Manager" width="420">
 </p>
 
-Intégration personnalisée Home Assistant pour tenir un carnet indépendant par animal : profil, poids, repas et eau saisis manuellement, événements de santé, promenades et localisation ponctuelle des besoins.
+<p align="center">Un carnet local pour suivre le quotidien et les promenades de vos animaux dans Home Assistant.</p>
 
-> **Statut :** préversion 0.4.1. Les fichiers ont été mis à jour sur GitHub, mais cette révision n'a pas encore été testée sur une instance Home Assistant réelle. Sauvegarder Home Assistant avant installation et considérer cette version comme expérimentale.
+<p align="center">
+  <a href="https://github.com/Dujonkev/pet-manager-home-assistant/actions/workflows/validate.yml"><img src="https://github.com/Dujonkev/pet-manager-home-assistant/actions/workflows/validate.yml/badge.svg?branch=main" alt="Validation GitHub Actions"></a>
+  <img src="https://img.shields.io/badge/version-0.4.1--preview-orange" alt="Version 0.4.1 en préversion">
+  <img src="https://img.shields.io/badge/langue-fran%C3%A7ais-blue" alt="Documentation en français">
+</p>
 
-## Fonctions
+Pet Manager est une intégration personnalisée Home Assistant. Elle crée un carnet distinct par animal pour ses mesures de poids, repas, eau, événements de santé et promenades. Les données sont conservées localement dans Home Assistant.
 
-- Un profil indépendant par animal, avec espèce, race, date de naissance, poids initial et photo (URL ou chemin local).
-- Historique local des poids, repas, eau, soins et promenades.
-- Départ/fin de promenade et journal pipi/caca.
-- Marqueurs GPS historiques au lieu exact du clic, si le téléphone ou le traceur fournit latitude/longitude. Aucun suivi GPS continu.
-- Capteurs natifs Home Assistant pour le profil, les dernières valeurs, les événements santé et les promenades.
-- Exposition facultative des capteurs batterie et activité Tractive sélectionnés dans les options.
-- Stockage local Home Assistant séparé par animal.
+> [!WARNING]
+> La version 0.4.1 de `main` est une préversion. La CI vérifie la syntaxe et les fichiers de configuration, mais ne remplace pas un essai sur une instance Home Assistant. Faites une sauvegarde et essayez l'intégration sur une instance de test avant un usage quotidien. Une évolution 0.5.0 est en cours dans la [pull request nº 1](https://github.com/Dujonkev/pet-manager-home-assistant/pull/1); cette version n'est pas encore la version de `main`.
 
-## Configuration prévue pour cette maison
+## Sommaire
 
-Créer trois entrées Pet Manager : Django et chacun des deux chats.
+- [Fonctionnalités](#fonctionnalités)
+- [Prérequis](#prérequis)
+- [Installation](#installation)
+- [Créer les profils](#créer-les-profils)
+- [Services](#services)
+- [Tableau de bord des promenades](#tableau-de-bord-des-promenades)
+- [Données et limites](#données-et-limites)
+- [Vérifications](#vérifications)
+- [Aide et contribution](#aide-et-contribution)
 
-Pour Django :
-- Position GPS prioritaire : entité device_tracker du Galaxy S24.
-- Traceur de repli : device_tracker.tracker_oqufdqmc.
-- Batterie Tractive : sensor.tracker_oqufdqmc_batterie.
-- Activité Tractive : choisir le capteur d'activité correspondant s'il existe dans Home Assistant.
+## Fonctionnalités
 
-Les identifiants Tractive ci-dessus ont été communiqués précédemment et ne sont pas vérifiés en direct. Vérifier les entités dans **Outils de développement → États** avant de les sélectionner.
+- Un profil par animal : espèce, race, date de naissance, poids initial et photo sous forme d'URL ou de chemin local.
+- Journal de poids, repas, eau, soins et promenades.
+- Départ et fin de promenade, avec événements pipi/caca.
+- Position GPS ponctuelle d'un besoin, si une entité de localisation Home Assistant fournit latitude et longitude. Aucun suivi continu.
+- Capteurs Home Assistant pour le profil, les dernières valeurs enregistrées, les événements de santé et les promenades.
+- Sélection facultative d'entités Tractive pour la batterie et l'activité.
 
-Le distributeur HGSmart/S30D et la fontaine Tuya restent des équipements partagés. Pet Manager ne commande pas le distributeur et n'attribue pas automatiquement les repas ou l'eau à un chat.
+La branche `main` ne comprend pas encore de carte graphique Pet Manager, de téléversement de photos, de modification/suppression d'événements ni de rappels automatiques.
 
-## Installation manuelle
+## Prérequis
 
-1. Ouvrir la page du dépôt GitHub et choisir **Code → Download ZIP**.
-2. Décompresser l'archive.
-3. Dans l'archive, ouvrir custom_components et copier le dossier pet_manager vers /config/custom_components/pet_manager/.
-4. Vérifier que le fichier /config/custom_components/pet_manager/manifest.json existe.
-5. Redémarrer Home Assistant.
-6. Aller dans **Paramètres → Appareils et services → Ajouter une intégration → Pet Manager**.
-7. Créer le profil Django, puis les deux profils chats séparément.
-8. Ouvrir les options de Django et sélectionner le téléphone, le traceur Tractive et les capteurs associés.
+- Home Assistant **2025.1 ou ultérieur**.
+- Pour afficher les marqueurs historiques de l'exemple de tableau de bord, installez aussi la carte HACS [auto-entities](https://github.com/thomasloven/lovelace-auto-entities).
+
+## Installation
+
+### Avec HACS
+
+Le dépôt n'étant pas dans la liste officielle HACS, ajoutez-le comme dépôt personnalisé :
+
+1. Ouvrez **HACS → Intégrations**.
+2. Choisissez **⋮ → Dépôts personnalisés**.
+3. Ajoutez l'adresse `https://github.com/Dujonkev/pet-manager-home-assistant` et choisissez la catégorie **Intégration**.
+4. Installez **Pet Manager**, puis redémarrez Home Assistant.
+
+Consultez au besoin les [instructions HACS sur les dépôts personnalisés](https://hacs.dev/docs/faq/custom_repositories/).
+
+### Installation manuelle
+
+1. Téléchargez l'archive ZIP de la branche `main` depuis la page du [dépôt GitHub](https://github.com/Dujonkev/pet-manager-home-assistant).
+2. Décompressez l'archive et copiez le dossier `custom_components/pet_manager` dans `/config/custom_components/pet_manager/`.
+3. Vérifiez que `manifest.json` se trouve bien dans ce dossier.
+4. Redémarrez Home Assistant.
+
+## Créer les profils
+
+1. Ouvrez **Paramètres → Appareils et services → Ajouter une intégration**.
+2. Recherchez **Pet Manager** et créez un profil distinct pour chaque animal.
+3. Dans les options du profil, sélectionnez si besoin une entité `device_tracker` et des capteurs de batterie ou d'activité.
+
+L'identifiant `pet_id` est généré depuis le nom, en minuscules sans accents et avec des traits de soulignement à la place des espaces (ex. Django devient `django`). Il est utilisé par les services et le tableau de bord.
+
+Les noms d'entités varient d'une installation à l'autre. Vérifiez-les dans **Outils de développement → États** avant de les sélectionner. La documentation précédente contenait des identifiants propres à une maison; ils ne sont pas nécessaires à l'intégration et ont été retirés de ce guide.
 
 ## Services
 
-- pet_manager.log_weight : pet_id, weight_kg, note
-- pet_manager.log_meal : pet_id, amount_g, note
-- pet_manager.log_water : pet_id, amount_ml, note
-- pet_manager.add_health_event : pet_id, category, title, description, due_date, note
-- pet_manager.start_walk : pet_id
-- pet_manager.log_potty : pet_id, potty_type (pee ou poop), note
-- pet_manager.end_walk : pet_id, note
+Tous les services utilisent le domaine `pet_manager` et demandent le champ `pet_id`.
 
-Exemple de pesée :
+| Service | Champs spécifiques |
+| --- | --- |
+| `log_weight` | `weight_kg` requis; `note` facultatif |
+| `log_meal` | `amount_g` requis; `note` facultatif |
+| `log_water` | `amount_ml` requis; `note` facultatif |
+| `add_health_event` | `category` et `title` requis; `description`, `due_date`, `note` facultatifs |
+| `start_walk` | démarre une promenade |
+| `log_potty` | `potty_type` requis : `pee` ou `poop`; nécessite une promenade active |
+| `end_walk` | termine la promenade; `note` facultatif |
+
+Exemple de pesée dans une action Home Assistant :
 
 ```yaml
 action: pet_manager.log_weight
 data:
   pet_id: django
-  weight_kg: 24.5
+  weight_kg: 35
   note: Pesée du matin
 ```
 
-## Tableau de bord
+## Tableau de bord des promenades
 
-Le fichier dashboard-promenades-django.yaml est un exemple Lovelace pour Django. Il utilise la carte HACS auto-entities pour afficher les marqueurs historiques. Installer cette carte depuis HACS avant d'utiliser cette partie du dashboard.
+Le fichier [`dashboard-promenades-django.yaml`](dashboard-promenades-django.yaml) fournit des boutons pour démarrer ou terminer une promenade et enregistrer pipi/caca. Il affiche également les marqueurs GPS historiques à l'aide d'auto-entities.
 
-## Limites connues
+Pour l'utiliser, ouvrez le tableau de bord Home Assistant en mode édition, ajoutez une carte manuelle et collez le contenu du fichier YAML. Installez d'abord auto-entities depuis HACS. Remplacez `django` dans le YAML si l'identifiant de votre animal est différent.
 
-- Pas encore d'interface graphique complète de gestion des profils ni de téléversement de photos.
-- Pas d'édition/suppression d'un événement depuis l'interface.
-- Pas d'attribution automatique de consommation aux chats depuis le S30D ou la fontaine.
-- Pas de rappels automatiques de soins à échéance.
-- Tests automatisés Home Assistant et test sur instance réelle encore nécessaires.
+## Données et limites
+
+- Les journaux sont stockés localement dans le stockage de Home Assistant, séparément par animal.
+- Pet Manager ne commande pas le distributeur HGSmart S30D ni la fontaine Tuya.
+- Les mesures globales d'un distributeur ou d'une fontaine ne permettent pas de savoir quel animal a mangé ou bu. Aucune consommation n'est attribuée automatiquement.
+- La version 0.4.1 ne propose pas encore de rappels automatiques de soins.
+- Les positions ne sont enregistrées qu'au moment d'un besoin, pendant une promenade active, et uniquement si le traceur fournit des coordonnées.
+
+## Vérifications
+
+La GitHub Action compile les fichiers Python, valide le JSON, puis analyse les fichiers YAML. Elle n'exécute pas de tests fonctionnels Home Assistant. Consultez l'onglet [Actions](https://github.com/Dujonkev/pet-manager-home-assistant/actions) pour le résultat courant. Un test manuel sur une instance Home Assistant reste nécessaire.
+
+## Aide et contribution
+
+Pour signaler un problème, ouvrez une [issue](https://github.com/Dujonkev/pet-manager-home-assistant/issues) avec la version de Home Assistant, les étapes de reproduction et le résultat attendu. Retirez les jetons, adresses et données personnelles des journaux partagés.
+
+Les commandes de vérification et les principes du projet sont décrits dans [`CONTRIBUTING.md`](CONTRIBUTING.md).
