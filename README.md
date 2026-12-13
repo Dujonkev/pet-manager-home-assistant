@@ -12,14 +12,14 @@
   <a href="https://github.com/hacs/integration"><img src="https://img.shields.io/badge/HACS-dépôt%20personnalisé-41BDF5.svg" alt="Dépôt personnalisé HACS"></a>
   <img src="https://img.shields.io/badge/Home%20Assistant-2025.1%2B-blue.svg" alt="Home Assistant 2025.1 ou ultérieur">
   <a href="https://github.com/Dujonkev/pet-manager-home-assistant/actions/workflows/validate.yml"><img src="https://github.com/Dujonkev/pet-manager-home-assistant/actions/workflows/validate.yml/badge.svg?branch=main" alt="Validation GitHub Actions"></a>
-  <img src="https://img.shields.io/badge/version-0.5.0--dev-orange" alt="Version 0.5.0 en développement">
+  <img src="https://img.shields.io/badge/version-0.5.1-blue" alt="Version 0.5.0 en développement">
   <img src="https://img.shields.io/badge/langue-fran%C3%A7ais-blue" alt="Interface en français">
 </p>
 
 Pet Manager garde un dossier séparé pour chaque animal : profil, poids, repas, eau, soins, rappels et promenades. L'intégration fournit aussi une carte Lovelace pour consulter et modifier ces informations depuis Home Assistant.
 
-> [!WARNING]
-> La version 0.5.0 est en développement sur une branche de pull request. La branche `main` peut encore contenir une version antérieure. Les contrôles automatisés ne remplacent pas la vérification sur une instance Home Assistant de test. Faites une sauvegarde avant toute installation ou mise à jour.
+> [!NOTE]
+> La version 0.5.1 est publiée sur la branche `main`. Les contrôles automatisés ne remplacent pas la vérification sur une instance Home Assistant de test. Faites une sauvegarde avant toute mise à jour.
 
 ## Sommaire
 
@@ -58,14 +58,14 @@ Pet Manager garde un dossier séparé pour chaque animal : profil, poids, repas,
 
 [![Ouvrir dans HACS](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=Dujonkev&repository=pet-manager-home-assistant&category=integration)
 
-Tant que le dépôt n'est pas dans la liste officielle HACS, ajoutez-le comme dépôt personnalisé ([instructions HACS](https://hacs.dev/docs/faq/custom_repositories/)) :
+Ajoutez le dépôt comme dépôt personnalisé HACS ([instructions HACS](https://hacs.dev/docs/faq/custom_repositories/)) :
 
 1. Ouvrez **HACS → Intégrations**.
 2. Ouvrez le menu **⋮**, choisissez **Dépôts personnalisés**.
 3. Ajoutez `Dujonkev/pet-manager-home-assistant`, avec la catégorie **Intégration**.
 4. Recherchez **Pet Manager**, installez-le, puis redémarrez Home Assistant.
 
-HACS installe la branche par défaut du dépôt. Pour essayer la version 0.5.0 en développement avant sa fusion, téléchargez [l'archive ZIP de la branche 0.5.0](https://github.com/Dujonkev/pet-manager-home-assistant/archive/refs/heads/feature/pet-manager-complete.zip) ou attendez sa publication dans la branche `main`.
+HACS installe la version publiée depuis la branche par défaut `main`.
 
 ### Installation manuelle
 
