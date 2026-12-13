@@ -12,14 +12,14 @@
   <a href="https://github.com/hacs/integration"><img src="https://img.shields.io/badge/HACS-dépôt%20personnalisé-41BDF5.svg" alt="Dépôt personnalisé HACS"></a>
   <img src="https://img.shields.io/badge/Home%20Assistant-2025.1%2B-blue.svg" alt="Home Assistant 2025.1 ou ultérieur">
   <a href="https://github.com/Dujonkev/pet-manager-home-assistant/actions/workflows/validate.yml"><img src="https://github.com/Dujonkev/pet-manager-home-assistant/actions/workflows/validate.yml/badge.svg?branch=main" alt="Validation GitHub Actions"></a>
-  <img src="https://img.shields.io/badge/version-0.5.1-blue" alt="Version 0.5.1 publiée">
+  <img src="https://img.shields.io/badge/version-0.5.2-blue" alt="Version 0.5.2 publiée">
   <img src="https://img.shields.io/badge/langue-fran%C3%A7ais-blue" alt="Interface en français">
 </p>
 
 Pet Manager garde un dossier séparé pour chaque animal : profil, poids, repas, eau, soins, rappels et promenades. L'intégration fournit aussi une carte Lovelace pour consulter et modifier ces informations depuis Home Assistant.
 
 > [!NOTE]
-> La version 0.5.1 est publiée sur la branche `main`. Les contrôles automatisés ne remplacent pas la vérification sur une instance Home Assistant de test. Faites une sauvegarde avant toute mise à jour.
+> La version 0.5.2 est publiée sur la branche `main`. Les contrôles automatisés ne remplacent pas la vérification sur une instance Home Assistant de test. Faites une sauvegarde avant toute mise à jour.
 
 ## Sommaire
 
