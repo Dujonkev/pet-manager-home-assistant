@@ -13,7 +13,8 @@ from .const import (
     CONF_TRACKER_BATTERY, CONF_TRACKER_ACTIVITY,
     CONF_SHARED_FEEDER_REMAINING, CONF_SHARED_FEEDER_BATTERY,
     CONF_SHARED_FEEDER_PORTIONS, CONF_SHARED_FOUNTAIN_LEVEL,
-    CONF_SHARED_FOUNTAIN_LEAK,
+    CONF_SHARED_FOUNTAIN_LEAK, CONF_SHARED_FEEDER_BOWL_1,
+    CONF_SHARED_FEEDER_BOWL_2, CONF_CARE_NOTIFY_SERVICE,
 )
 
 
@@ -73,7 +74,9 @@ class PetManagerOptionsFlow(config_entries.OptionsFlow):
         numbers = selector.EntitySelector(
             selector.EntitySelectorConfig(domain=["number"])
         )
+        services = selector.ServiceSelector()
         schema_fields = {
+            vol.Optional(CONF_CARE_NOTIFY_SERVICE): services,
             vol.Optional(CONF_TRACKER, default=current.get(CONF_TRACKER)): entity,
             vol.Optional(CONF_WALK_LOCATION, default=current.get(CONF_WALK_LOCATION)): entity,
             vol.Optional(CONF_TRACKER_BATTERY, default=current.get(CONF_TRACKER_BATTERY)): sensors,
@@ -86,5 +89,7 @@ class PetManagerOptionsFlow(config_entries.OptionsFlow):
                 vol.Optional(CONF_SHARED_FEEDER_PORTIONS, default=current.get(CONF_SHARED_FEEDER_PORTIONS, "number.s30d_manual_feed_portions")): numbers,
                 vol.Optional(CONF_SHARED_FOUNTAIN_LEVEL, default=current.get(CONF_SHARED_FOUNTAIN_LEVEL, "sensor.fontaine_a_eaux_niveau_d_eau")): sensors,
                 vol.Optional(CONF_SHARED_FOUNTAIN_LEAK, default=current.get(CONF_SHARED_FOUNTAIN_LEAK, "binary_sensor.fuite_gamelle_water_leak")): binary_sensors,
+                vol.Optional(CONF_SHARED_FEEDER_BOWL_1, default=current.get(CONF_SHARED_FEEDER_BOWL_1)): sensors,
+                vol.Optional(CONF_SHARED_FEEDER_BOWL_2, default=current.get(CONF_SHARED_FEEDER_BOWL_2)): sensors,
             })
         return self.async_show_form(step_id="init", data_schema=vol.Schema(schema_fields))
