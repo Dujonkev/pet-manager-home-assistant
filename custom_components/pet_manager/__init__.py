@@ -148,6 +148,9 @@ async def _async_check_care_reminders(hass: HomeAssistant, now) -> None:
             await pet["store"].async_save({
                 "records": pet["records"], "active_walk": pet["active_walk"]
             })
+            async_dispatcher_send(
+                hass, f"{SIGNAL_UPDATE}_{pet['entry'].data['pet_id']}"
+            )
 
 
 def _register_services(hass: HomeAssistant) -> None:
