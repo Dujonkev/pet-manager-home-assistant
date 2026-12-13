@@ -13,7 +13,7 @@ from homeassistant.helpers.storage import Store
 from homeassistant.helpers.event import async_track_time_change
 from homeassistant.util import dt as dt_util
 
-from .const import DOMAIN, PLATFORMS, SIGNAL_UPDATE, STORAGE_VERSION
+from .const import DOMAIN, PLATFORMS, SIGNAL_UPDATE, STORAGE_VERSION, CONF_CARE_NOTIFY_SERVICE
 
 
 async def async_setup(hass: HomeAssistant, config: dict) -> bool:
@@ -116,14 +116,25 @@ async def _async_check_care_reminders(hass: HomeAssistant, now) -> None:
                 continue
             animal = pet["entry"].data.get("name", "Animal")
             title = record.get("title", "Soin à effectuer")
+            notification_title = f"Pet Manager · {animal}"
+            notification_message = f"{title} — échéance : {due_date.isoformat()}."
             await hass.services.async_call(
                 "persistent_notification", "create",
                 {
-                    "title": f"Pet Manager · {animal}",
-                    "message": f"{title} — échéance : {due_date.isoformat()}.",
+                    "title": notification_title,
+                    "message": notification_message,
                     "notification_id": f"pet_manager_{pet['entry'].data['pet_id']}_{record['id']}",
                 }, blocking=True,
             )
+            notify_service = pet["entry"].options.get(CONF_CARE_NOTIFY_SERVICE)
+            if notify_service and "." in notify_service:
+                notify_domain, notify_name = notify_service.split(".", 1)
+                if hass.services.has_service(notify_domain, notify_name):
+                    await hass.services.async_call(
+                        notify_domain, notify_name,
+                        {"title": notification_title, "message": notification_message},
+                        blocking=True,
+                    )
             record["reminder_sent"] = True
             changed = True
         if changed:
