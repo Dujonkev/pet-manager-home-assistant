@@ -1,76 +1,97 @@
-# Pet Manager — préversion 0.4.1
+# Pet Manager — préversion 0.5.0
 
 <p align="center">
   <img src="https://raw.githubusercontent.com/Dujonkev/pet-manager-home-assistant/main/1797117130365.png" alt="Logo Pet Manager" width="520">
 </p>
 
-Intégration personnalisée Home Assistant pour tenir un carnet indépendant par animal : profil, poids, repas et eau saisis manuellement, événements de santé, promenades et localisation ponctuelle des besoins.
+Intégration Home Assistant pour gérer un carnet distinct par animal : profil, photo, poids, repas, eau, soins, rappels, promenades et historique GPS ponctuel.
 
-> **Statut :** préversion 0.4.1. Les fichiers ont été mis à jour sur GitHub, mais cette révision n'a pas encore été testée sur une instance Home Assistant réelle. Sauvegarder Home Assistant avant installation et considérer cette version comme expérimentale.
+> **Statut :** version de développement 0.5.0. Les contrôles statiques et tests de dépôt passent dans GitHub Actions. Une validation fonctionnelle sur une instance Home Assistant réelle reste obligatoire avant utilisation quotidienne.
 
-## Fonctions
+## Fonctionnalités
 
-- Un profil indépendant par animal, avec espèce, race, date de naissance, poids initial et photo (URL ou chemin local).
-- Historique local des poids, repas, eau, soins et promenades.
-- Départ/fin de promenade et journal pipi/caca.
-- Marqueurs GPS historiques au lieu exact du clic, si le téléphone ou le traceur fournit latitude/longitude. Aucun suivi GPS continu.
-- Capteurs natifs Home Assistant pour le profil, les dernières valeurs, les événements santé et les promenades.
-- Exposition facultative des capteurs batterie et activité Tractive sélectionnés dans les options.
-- Stockage local Home Assistant séparé par animal.
+- Création d'un profil par animal via le flux natif d'ajout d'intégration.
+- Carte Lovelace de gestion : modification/suppression du profil, téléversement de photo, ajout de soins, saisie du poids/repas/eau, édition et suppression des événements.
+- Photos redimensionnées en JPEG (max. 640 px) puis enregistrées dans les données du profil.
+- Historique local séparé par animal.
+- Rappels de soins : notification persistante Home Assistant à 08:00 à partir de la date d'échéance ; une notification par événement, réarmable si l'échéance est modifiée.
+- Promenades, événements pipi/caca et coordonnées GPS ponctuelles si une entité de localisation fournit latitude/longitude.
+- Capteurs natifs Home Assistant pour le profil, le journal complet, les dernières valeurs et les promenades.
+- Capteurs Tractive batterie/activité facultatifs.
 
-## Configuration prévue pour cette maison
+## Installation
 
-Créer trois entrées Pet Manager : Django et chacun des deux chats.
+1. Installer le dépôt via HACS (catégorie Intégration) ou copier `custom_components/pet_manager` dans `/config/custom_components/pet_manager/`.
+2. Redémarrer Home Assistant.
+3. Ajouter **Pet Manager** depuis Paramètres → Appareils et services.
+4. Créer un profil pour chaque animal. L'identifiant `pet_id` est le nom transformé en minuscules sans accents (ex. Django → `django`).
+5. Pour Django, sélectionner dans les options l'entité GPS prioritaire du Galaxy S24, puis le traceur Tractive en repli et les capteurs de batterie/activité s'ils existent. Vérifier les entités dans Outils de développement → États.
 
-Pour Django :
-- Position GPS prioritaire : entité device_tracker du Galaxy S24.
-- Traceur de repli : device_tracker.tracker_oqufdqmc.
-- Batterie Tractive : sensor.tracker_oqufdqmc_batterie.
-- Activité Tractive : choisir le capteur d'activité correspondant s'il existe dans Home Assistant.
+## Carte graphique Pet Manager
 
-Les identifiants Tractive ci-dessus ont été communiqués précédemment et ne sont pas vérifiés en direct. Vérifier les entités dans **Outils de développement → États** avant de les sélectionner.
+L'intégration expose automatiquement le fichier JavaScript à :
 
-Le distributeur HGSmart/S30D et la fontaine Tuya restent des équipements partagés. Pet Manager ne commande pas le distributeur et n'attribue pas automatiquement les repas ou l'eau à un chat.
+`/pet_manager/pet-manager-card.js`
 
-## Installation manuelle
+Ajouter cette ressource une seule fois dans Paramètres → Tableaux de bord → Ressources :
 
-1. Ouvrir la page du dépôt GitHub et choisir **Code → Download ZIP**.
-2. Décompresser l'archive.
-3. Dans l'archive, ouvrir custom_components et copier le dossier pet_manager vers /config/custom_components/pet_manager/.
-4. Vérifier que le fichier /config/custom_components/pet_manager/manifest.json existe.
-5. Redémarrer Home Assistant.
-6. Aller dans **Paramètres → Appareils et services → Ajouter une intégration → Pet Manager**.
-7. Créer le profil Django, puis les deux profils chats séparément.
-8. Ouvrir les options de Django et sélectionner le téléphone, le traceur Tractive et les capteurs associés.
+```yaml
+url: /pet_manager/pet-manager-card.js
+type: module
+```
+
+Puis ajouter une carte manuelle dans un tableau de bord :
+
+```yaml
+type: custom:pet-manager-card
+pet_id: django
+```
+
+Ajouter une carte par animal en remplaçant `django` par son identifiant. Les entités peuvent être précisées si Home Assistant leur a attribué un identifiant différent :
+
+```yaml
+type: custom:pet-manager-card
+pet_id: django
+profile_entity: sensor.django_profil
+events_entity: sensor.django_evenements
+```
+
+La carte permet de modifier le nom, l'espèce, la race, la date de naissance, le poids et la photo. Les photos sont compressées avant d'être stockées dans la configuration de l'intégration. Le bouton de suppression du profil supprime également son historique : confirmation obligatoire dans l'interface.
+
+## Rappels de soins
+
+Créer un soin depuis la carte et renseigner sa date d'échéance. À 08:00, Home Assistant crée une notification persistante si la date est arrivée ou dépassée. Les événements déjà notifiés ne génèrent pas de doublons. Modifier la date d'échéance réarme le rappel.
+
+Ces notifications sont visibles dans Home Assistant. Elles ne sont pas automatiquement envoyées au Galaxy S24 : un service de notification mobile pourra être ajouté après validation du nom exact du service `notify` dans l'installation.
+
+## Distributeur HGSmart S30D et fontaine Tuya
+
+Les consommations peuvent être enregistrées manuellement dans la carte de chaque animal. L'attribution automatique n'est activée pour aucun appareil partagé : il faut d'abord disposer d'une donnée qui identifie réellement l'animal (RFID, gamelle connectée individuelle ou capteur propre à chaque animal). Un compteur global du distributeur ou de la fontaine ne permet pas de savoir quel chat a mangé ou bu.
 
 ## Services
 
-- pet_manager.log_weight : pet_id, weight_kg, note
-- pet_manager.log_meal : pet_id, amount_g, note
-- pet_manager.log_water : pet_id, amount_ml, note
-- pet_manager.add_health_event : pet_id, category, title, description, due_date, note
-- pet_manager.start_walk : pet_id
-- pet_manager.log_potty : pet_id, potty_type (pee ou poop), note
-- pet_manager.end_walk : pet_id, note
+- `pet_manager.log_weight` : `pet_id`, `weight_kg`, `note`
+- `pet_manager.log_meal` : `pet_id`, `amount_g`, `note`
+- `pet_manager.log_water` : `pet_id`, `amount_ml`, `note`
+- `pet_manager.add_health_event` : `pet_id`, `category`, `title`, `description`, `due_date`, `note`
+- `pet_manager.edit_event` : `pet_id`, `event_id` et champs à modifier
+- `pet_manager.delete_event` : `pet_id`, `event_id`
+- `pet_manager.update_profile` : `pet_id` et champs du profil
+- `pet_manager.delete_profile` : `pet_id` (supprime le profil et son historique)
+- `pet_manager.start_walk`, `pet_manager.log_potty`, `pet_manager.end_walk`
 
-Exemple de pesée :
+## Tableau de bord des promenades
 
-```yaml
-action: pet_manager.log_weight
-data:
-  pet_id: django
-  weight_kg: 24.5
-  note: Pesée du matin
-```
+Le fichier `dashboard-promenades-django.yaml` fournit les commandes de promenade et l'historique cartographique. Il nécessite la carte HACS auto-entities.
 
-## Tableau de bord
+## Vérification
 
-Le fichier dashboard-promenades-django.yaml est un exemple Lovelace pour Django. Il utilise la carte HACS auto-entities pour afficher les marqueurs historiques. Installer cette carte depuis HACS avant d'utiliser cette partie du dashboard.
+GitHub Actions vérifie la compilation Python, les tests de dépôt, le JSON et le YAML. Le JavaScript de la carte est également vérifié par Node.js.
 
-## Limites connues
+Les tests statiques ne remplacent pas un test de démarrage et d'utilisation sur une instance de test Home Assistant. Sauvegarder Home Assistant avant installation ou mise à jour.
 
-- Pas encore d'interface graphique complète de gestion des profils ni de téléversement de photos.
-- Pas d'édition/suppression d'un événement depuis l'interface.
-- Pas d'attribution automatique de consommation aux chats depuis le S30D ou la fontaine.
-- Pas de rappels automatiques de soins à échéance.
-- Tests automatisés Home Assistant et test sur instance réelle encore nécessaires.
+## Limites restantes
+
+- Tests d'intégration Home Assistant et validation sur instance réelle.
+- Attribution automatique des consommations S30D/fontaine uniquement si des capteurs identifiants chaque animal sont disponibles.
+- Notifications push mobiles : nécessite de sélectionner un service notify réellement présent dans cette installation.
