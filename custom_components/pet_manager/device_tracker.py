@@ -24,7 +24,7 @@ def _events(pet):
 
 
 def _event_id(event):
-    return f"{event.get('created_at', '')}_{event.get('type', '')}"
+    return event.get("id") or f"{event.get('created_at', '')}_{event.get('type', '')}"
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, async_add_entities):
@@ -57,9 +57,8 @@ class PetEventTracker(TrackerEntity):
 
     def __init__(self, pet_id, event):
         self.pet_id, self.event = pet_id, event
-        stable = hashlib.sha256(
-            f"{event.get('created_at')}_{event.get('type')}".encode()
-        ).hexdigest()[:20]
+        stable_source = event.get("id") or f"{event.get('created_at')}_{event.get('type')}"
+        stable = hashlib.sha256(stable_source.encode()).hexdigest()[:20]
         self._attr_unique_id = f"{pet_id}_event_{stable}"
         label = "Pipi" if event.get("type") == "pee" else "Selles"
         timestamp = event.get("created_at", "")[:16]
