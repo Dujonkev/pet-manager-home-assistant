@@ -1,35 +1,96 @@
 type: vertical-stack
 cards:
-  - type: entities
-    title: Promenade de Django
-    entities:
+  - type: markdown
+    content: |
+      # 🐾 Promenade de Django
+      Suivi des sorties, besoins et positions GPS en direct.
+    card_mod:
+      style: |
+        ha-card {
+          background: linear-gradient(135deg, var(--primary-color), var(--accent-color, #4b8f83));
+          color: var(--text-primary-color);
+          border: 0;
+          border-radius: 20px;
+          padding: 8px 4px;
+        }
+        ha-markdown h1 { color: inherit; font-size: 1.45rem; }
+        ha-markdown p { color: inherit; opacity: .9; }
+
+  - type: grid
+    columns: 2
+    square: false
+    cards:
+      - type: tile
+        entity: sensor.django_promenade_en_cours
+        name: Statut de sortie
+        icon: mdi:walk
+        color: green
+        vertical: false
+      - type: tile
+        entity: sensor.django_promenades_aujourd_hui
+        name: Sorties aujourd'hui
+        icon: mdi:calendar-check
+        color: blue
+        vertical: false
+
+  - type: conditional
+    conditions:
       - entity: sensor.django_promenade_en_cours
-        name: Statut
-      - entity: sensor.django_promenades_aujourd_hui
-        name: Promenades aujourd'hui
-  - type: horizontal-stack
+        state: "En cours"
+    card:
+      type: markdown
+      content: |
+        ## 🟢 Django est en promenade !
+        **Départ :** {{ state_attr('sensor.django_promenade_en_cours', 'started_at') | as_timestamp | timestamp_custom('%H:%M', true) if state_attr('sensor.django_promenade_en_cours', 'started_at') else 'Heure indisponible' }}
+
+        **Besoins enregistrés pendant cette sortie :**
+        - 💧 Pipi : {{ (state_attr('sensor.django_promenade_en_cours', 'events') or []) | selectattr('type', 'eq', 'pee') | list | count }}
+        - 💩 Caca : {{ (state_attr('sensor.django_promenade_en_cours', 'events') or []) | selectattr('type', 'eq', 'poop') | list | count }}
+      - type: conditional
+        conditions:
+          - entity: sensor.django_promenade_en_cours
+            state: "À l'arrêt"
+        card:
+          type: markdown
+          content: |
+            ### ⚪ Aucune promenade en cours
+            Lance une sortie pour commencer à enregistrer le trajet et les besoins.
+
+  - type: grid
+    columns: 2
+    square: false
     cards:
       - type: button
-        name: Démarrer
-        icon: mdi:play
+        name: Démarrer la sortie
+        icon: mdi:play-circle
+        show_state: false
         tap_action:
           action: call-service
           service: pet_manager.start_walk
           data:
             pet_id: django
+        hold_action:
+          action: none
       - type: button
-        name: Terminer
-        icon: mdi:stop
+        name: Terminer la sortie
+        icon: mdi:stop-circle
+        show_state: false
         tap_action:
           action: call-service
           service: pet_manager.end_walk
           data:
             pet_id: django
-  - type: horizontal-stack
+        hold_action:
+          action: none
+
+  - type: grid
+    columns: 2
+    square: false
     cards:
       - type: button
-        name: Pipi
+        name: Enregistrer un pipi
         icon: mdi:water
+        show_state: false
         tap_action:
           action: call-service
           service: pet_manager.log_potty
@@ -37,19 +98,49 @@ cards:
             pet_id: django
             potty_type: pee
       - type: button
-        name: Caca
+        name: Enregistrer un caca
         icon: mdi:emoticon-poop
+        show_state: false
         tap_action:
           action: call-service
           service: pet_manager.log_potty
           data:
             pet_id: django
             potty_type: poop
+
+  - type: conditional
+    conditions:
+      - entity: sensor.django_promenade_en_cours
+        state: "En cours"
+    card:
+      type: entities
+      title: Actions pendant la promenade
+      show_header_toggle: false
+      entities:
+        - entity: sensor.django_promenade_en_cours
+          name: Durée / départ
+        - type: section
+          label: Événements de la sortie
+        - type: buttons
+          entities:
+            - entity: sensor.django_promenade_en_cours
+              name: Pipi / Caca
+              show_icon: true
+
+  - type: map
+    title: 📍 Positions GPS de Django
+    hours_to_show: 24
+    default_zoom: 16
+    auto_fit: true
+    entities:
+      - entity: device_tracker.django_promenade
+        name: Django
+
   - type: custom:auto-entities
     card:
-      type: map
-      title: Historique GPS des besoins de Django
-      hours_to_show: 8760
+      type: entities
+      title: Derniers points GPS enregistrés
+      show_header_toggle: false
     filter:
       include:
         - domain: device_tracker
@@ -59,3 +150,11 @@ cards:
     sort:
       method: last_changed
       reverse: true
+    card_param: entities
+
+  - type: markdown
+    content: |
+      ### ℹ️ À savoir
+      - Les boutons **Pipi** et **Caca** ne fonctionnent que lorsqu'une promenade est démarrée.
+      - Les points GPS sont enregistrés si une entité de localisation (téléphone ou traceur) est configurée dans les options de Pet Manager.
+      - Les données des sorties terminées restent disponibles dans l'historique Pet Manager.
