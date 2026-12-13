@@ -140,3 +140,88 @@ log_potty:
       selector:
         text:
           multiline: true
+
+
+edit_event:
+  name: Modifier un événement
+  description: Modifie un événement existant à partir de son identifiant.
+  fields:
+    pet_id:
+      required: true
+      selector:
+        text:
+    event_id:
+      required: true
+      selector:
+        text:
+    title:
+      selector:
+        text:
+    description:
+      selector:
+        text:
+          multiline: true
+    category:
+      selector:
+        text:
+    due_date:
+      selector:
+        date:
+    note:
+      selector:
+        text:
+          multiline: true
+    value:
+      selector:
+        number:
+          min: 0
+
+delete_event:
+  name: Supprimer un événement
+  description: Supprime définitivement un événement du carnet de l'animal.
+  fields:
+    pet_id:
+      required: true
+      selector:
+        text:
+    event_id:
+      required: true
+      selector:
+        text:
+
+update_profile:
+  name: Modifier le profil d'un animal
+  description: Met à jour les informations du profil. La photo peut être une URL ou un chemin accessible par Home Assistant.
+  fields:
+    pet_id:
+      required: true
+      selector:
+        text:
+    name:
+      selector:
+        text:
+    species:
+      selector:
+        select:
+          options:
+            - label: Chien
+              value: dog
+            - label: Chat
+              value: cat
+            - label: Autre
+              value: other
+    breed:
+      selector:
+        text:
+    birth_date:
+      selector:
+        date:
+    weight_kg:
+      selector:
+        number:
+          min: 0
+          max: 200
+          unit_of_measurement: kg
+    photo:
+      selector:
+        text:
