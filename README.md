@@ -61,18 +61,11 @@ Les capteurs partagés connus sont préconfigurés dans les options du profil Dj
 
 Le service de notification des rappels peut être choisi dans les options parmi les services `notify` présents dans Home Assistant, par exemple le service mobile du Galaxy S24 s'il est installé. Une notification persistante Home Assistant est toujours créée en complément.
 
-Exemple de carte Django avec les mesures communes :
+Exemple de carte Django (les mesures sélectionnées dans les options sont affichées automatiquement) :
 
 ```yaml
 type: custom:pet-manager-card
 pet_id: django
-shared_entities:
-  - sensor.s30d_food_remaining
-  - sensor.s30d_battery
-  - number.s30d_manual_feed_portions
-  - sensor.fontaine_a_eaux_niveau_d_eau
-  - binary_sensor.fuite_gamelle_water_leak
-  # Ajouter ici les deux entités des bols choisies dans les options
 ```
 
 Les consommations peuvent être enregistrées manuellement dans la carte de chaque animal. L'attribution automatique n'est pas activée : il faut une donnée identifiant réellement l'animal (RFID, gamelle connectée individuelle ou capteur propre à chaque animal). Un compteur global du distributeur ou de la fontaine ne permet pas de savoir quel chat a mangé ou bu.
