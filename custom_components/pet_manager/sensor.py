@@ -57,7 +57,6 @@ class PetBaseSensor(SensorEntity):
     def __init__(self, entry, pet, unique_suffix: str):
         self.entry, self.pet = entry, pet
         self._attr_unique_id = f"{entry.data['pet_id']}_{unique_suffix}"
-        self._attr_suggested_object_id = f"{entry.data['pet_id']}_{unique_suffix}"
 
     async def async_added_to_hass(self):
         self.async_on_remove(async_dispatcher_connect(
@@ -190,7 +189,6 @@ class PetLinkedEntitySensor(SensorEntity):
         self.source_entity = source_entity
         self.pet_id = entry.data["pet_id"]
         self._attr_unique_id = f"{entry.data['pet_id']}_{suffix}"
-        self._attr_suggested_object_id = f"{entry.data['pet_id']}_{suffix}"
         self._attr_name = name
         self._attr_icon = icon
 
