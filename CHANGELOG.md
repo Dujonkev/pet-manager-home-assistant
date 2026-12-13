@@ -1,5 +1,13 @@
 # Journal des versions
 
+## 0.5.2 — fiabilisation
+
+- Déclenchement immédiat des rappels lors de l'ajout ou de la modification d'un soin arrivé à échéance.
+- Conversion des capteurs liés en valeurs numériques lorsque leur source expose une unité.
+- Identifiants dédiés pour les événements GPS afin d'éviter les collisions de marqueurs enregistrés à la même seconde.
+- Correction des tests de version et de la validation continue.
+
+
 ## 0.5.1 — correctif de la carte
 
 - Correction du bouton « Supprimer le profil » : il ne déclenche plus par erreur la suppression d'un événement.
