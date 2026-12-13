@@ -188,6 +188,7 @@ class PetLinkedEntitySensor(SensorEntity):
 
     def __init__(self, entry, source_entity: str, suffix: str, name: str, icon: str):
         self.source_entity = source_entity
+        self.pet_id = entry.data["pet_id"]
         self._attr_unique_id = f"{entry.data['pet_id']}_{suffix}"
         self._attr_suggested_object_id = f"{entry.data['pet_id']}_{suffix}"
         self._attr_name = name
@@ -219,7 +220,7 @@ class PetLinkedEntitySensor(SensorEntity):
             return {"source_entity": self.source_entity}
         return {
             "source_entity": self.source_entity,
-            "pet_manager_pet_id": self._attr_unique_id.split("_", 1)[0],
+            "pet_manager_pet_id": self.pet_id,
             "source_friendly_name": state.attributes.get("friendly_name"),
             "source_last_changed": state.last_changed.isoformat(),
         }
