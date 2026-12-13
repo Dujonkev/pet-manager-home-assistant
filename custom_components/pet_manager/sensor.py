@@ -14,6 +14,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, async_add_e
     pet = hass.data[DOMAIN]["pets"][entry.data["pet_id"]]
     entities = [
         PetProfileSensor(entry, pet),
+        PetEventsSensor(entry, pet),
         PetTotalSensor(entry, pet, "weight", "Dernier poids", "kg"),
         PetTotalSensor(entry, pet, "meal", "Dernier repas enregistré", "g"),
         PetTotalSensor(entry, pet, "water", "Dernière eau enregistrée", "ml"),
@@ -68,6 +69,24 @@ class PetProfileSensor(PetBaseSensor):
             key: self.entry.data.get(key)
             for key in ("pet_id", "species", "breed", "birth_date", "weight_kg", "photo")
         }
+
+
+class PetEventsSensor(PetBaseSensor):
+    """Expose the complete event journal for the management dashboard."""
+
+    _attr_name = "Événements"
+    _attr_icon = "mdi:clipboard-list"
+
+    def __init__(self, entry, pet):
+        super().__init__(entry, pet, "events")
+
+    @property
+    def native_value(self):
+        return len(self.pet["records"])
+
+    @property
+    def extra_state_attributes(self):
+        return {"records": self.pet["records"]}
 
 
 class PetTotalSensor(PetBaseSensor):
