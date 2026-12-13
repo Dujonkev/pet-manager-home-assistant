@@ -36,6 +36,14 @@ class PetManagerRepositoryTests(unittest.TestCase):
         sensor = (COMPONENT / "sensor.py").read_text(encoding="utf-8")
         self.assertIn("class PetEventsSensor", sensor)
 
+    def test_shared_s30d_and_fountain_entities_are_configured(self):
+        config = (COMPONENT / "config_flow.py").read_text(encoding="utf-8")
+        sensor = (COMPONENT / "sensor.py").read_text(encoding="utf-8")
+        for entity in ("sensor.s30d_food_remaining", "sensor.s30d_battery", "number.s30d_manual_feed_portions", "sensor.fontaine_a_eaux_niveau_d_eau", "binary_sensor.fuite_gamelle_water_leak"):
+            self.assertIn(entity, config)
+        self.assertIn("CONF_SHARED_FEEDER_REMAINING", sensor)
+        self.assertIn("CONF_SHARED_FOUNTAIN_LEVEL", sensor)
+
     def test_static_card_uses_current_async_http_registration(self):
         source = (COMPONENT / "__init__.py").read_text(encoding="utf-8")
         self.assertIn("async_register_static_paths", source)
