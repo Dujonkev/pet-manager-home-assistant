@@ -66,7 +66,9 @@ Ces notifications sont visibles dans Home Assistant. Elles ne sont pas automatiq
 
 ## Distributeur HGSmart S30D et fontaine Tuya
 
-Les capteurs partagés connus sont préconfigurés dans les options du profil Django : nourriture restante, batterie et portions du S30D, niveau d'eau et détection de fuite de la fontaine. Ils sont exposés comme capteurs Pet Manager et peuvent être affichés dans la carte. Les identifiants sont vérifiés dans la liste des entités au moment de la configuration.
+Les capteurs partagés connus sont préconfigurés dans les options du profil Django : nourriture restante, batterie et portions du S30D, niveau d'eau et détection de fuite de la fontaine. Deux sélecteurs supplémentaires permettent de choisir les capteurs des bols S30D (leurs identifiants n'ont pas encore été confirmés). Ils sont exposés comme capteurs Pet Manager et peuvent être affichés dans la carte. Les identifiants sont vérifiés dans la liste des entités au moment de la configuration.
+
+Le service de notification des rappels peut être choisi dans les options parmi les services `notify` présents dans Home Assistant, par exemple le service mobile du Galaxy S24 s'il est installé. Une notification persistante Home Assistant est toujours créée en complément.
 
 Exemple de carte Django avec les mesures communes :
 
