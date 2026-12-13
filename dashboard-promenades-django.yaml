@@ -107,6 +107,8 @@ cards:
       include:
         - domain: device_tracker
           integration: pet_manager
+          attributes:
+            pet_id: django
     sort:
       method: last_changed
       reverse: true
