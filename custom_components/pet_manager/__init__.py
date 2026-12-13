@@ -188,8 +188,6 @@ def _register_services(hass: HomeAssistant) -> None:
         record = next((r for r in pet["records"] if r.get("id") == call.data["event_id"]), None)
         if record is None:
             raise vol.Invalid("Événement introuvable.")
-        if "due_date" in call.data and call.data["due_date"] != record.get("due_date"):
-            record.pop("reminder_sent", None)
         reminder_changed = any(
             key in call.data and call.data[key] != record.get(key)
             for key in ("title", "due_date")
