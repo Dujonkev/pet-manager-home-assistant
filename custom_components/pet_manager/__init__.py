@@ -8,6 +8,7 @@ from homeassistant.core import HomeAssistant, ServiceCall
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.helpers.storage import Store
+from homeassistant.helpers.event import async_track_time_change
 from homeassistant.util import dt as dt_util
 
 from .const import DOMAIN, PLATFORMS, SIGNAL_UPDATE, STORAGE_VERSION
@@ -24,6 +25,14 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     store = Store(hass, STORAGE_VERSION, f"{DOMAIN}_{pet_id}")
     saved = await store.async_load() or {"records": [], "active_walk": None}
     records = saved.get("records", [])
+    migrated = False
+    for record in records:
+        if "id" not in record:
+            record["id"] = uuid.uuid4().hex
+            migrated = True
+    if migrated:
+        saved["records"] = records
+        await store.async_save(saved)
 
     initial_weight = entry.data.get("weight_kg")
     if not records and initial_weight is not None:
@@ -48,6 +57,10 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     if not data["services_registered"]:
         _register_services(hass)
         data["services_registered"] = True
+        data["reminder_unsub"] = async_track_time_change(
+            hass, lambda now: hass.async_create_task(_async_check_care_reminders(hass, now)),
+            hour=8, minute=0, second=0
+        )
 
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     entry.async_on_unload(entry.add_update_listener(_async_update_listener))
@@ -71,6 +84,41 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
                 hass.services.async_remove(DOMAIN, name)
             hass.data[DOMAIN]["services_registered"] = False
     return unloaded
+
+
+
+async def _async_check_care_reminders(hass: HomeAssistant, now) -> None:
+    """Create one persistent notification when a scheduled care event is due."""
+    from datetime import date
+
+    for pet in list(hass.data[DOMAIN]["pets"].values()):
+        changed = False
+        for record in pet["records"]:
+            due = record.get("due_date")
+            if record.get("type") != "health_event" or not due or record.get("reminder_sent"):
+                continue
+            try:
+                due_date = date.fromisoformat(str(due)[:10])
+            except ValueError:
+                continue
+            if due_date > now.date():
+                continue
+            animal = pet["entry"].data.get("name", "Animal")
+            title = record.get("title", "Soin à effectuer")
+            await hass.services.async_call(
+                "persistent_notification", "create",
+                {
+                    "title": f"Pet Manager · {animal}",
+                    "message": f"{title} — échéance : {due_date.isoformat()}.",
+                    "notification_id": f"pet_manager_{pet['entry'].data['pet_id']}_{record['id']}",
+                }, blocking=True,
+            )
+            record["reminder_sent"] = True
+            changed = True
+        if changed:
+            await pet["store"].async_save({
+                "records": pet["records"], "active_walk": pet["active_walk"]
+            })
 
 
 def _register_services(hass: HomeAssistant) -> None:
