@@ -100,6 +100,7 @@ async def test_due_care_reminder_creates_persistent_and_mobile_notification(hass
     record = event_sensor(hass).attributes["records"][-1]
 
     await _async_check_care_reminders(hass, dt_util.now())
-    assert record["reminder_sent"] is True
+    reminded = next(r for r in event_sensor(hass).attributes["records"] if r["id"] == record["id"])
+    assert reminded["reminder_sent"] is True
     notify.assert_awaited_once()
     assert notify.await_args.args[0].data["title"].startswith("Pet Manager")
