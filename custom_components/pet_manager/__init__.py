@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import base64
+import binascii
 import logging
 import uuid
 from pathlib import Path
@@ -226,9 +228,26 @@ def _register_services(hass: HomeAssistant) -> None:
         pet = get_pet(call)
         entry = pet["entry"]
         updated = dict(entry.data)
-        for key in ("name", "species", "breed", "birth_date", "weight_kg", "photo"):
+        for key in ("name", "species", "breed", "birth_date", "weight_kg"):
             if key in call.data:
                 updated[key] = call.data[key]
+        if "photo" in call.data:
+            photo = call.data["photo"]
+            if photo.startswith("data:image/jpeg;base64,"):
+                try:
+                    image_bytes = base64.b64decode(photo.split(",", 1)[1], validate=True)
+                except (ValueError, binascii.Error) as err:
+                    raise vol.Invalid("Photo JPEG invalide.") from err
+                if len(image_bytes) > 2 * 1024 * 1024:
+                    raise vol.Invalid("La photo compressée dépasse 2 Mo.")
+                photo_path = Path(hass.config.path("www", "pet_manager", f"{entry.data['pet_id']}.jpg"))
+                await hass.async_add_executor_job(
+                    lambda: photo_path.parent.mkdir(parents=True, exist_ok=True)
+                )
+                await hass.async_add_executor_job(photo_path.write_bytes, image_bytes)
+                updated["photo"] = f"/local/pet_manager/{entry.data['pet_id']}.jpg"
+            else:
+                updated["photo"] = photo
         hass.config_entries.async_update_entry(entry, data=updated, title=updated.get("name", entry.title))
 
     async def delete_profile(call: ServiceCall):
@@ -241,6 +260,10 @@ def _register_services(hass: HomeAssistant) -> None:
                     {"notification_id": f"pet_manager_{entry.data['pet_id']}_{record['id']}"},
                     blocking=True,
                 )
+        photo = entry.data.get("photo", "")
+        if photo == f"/local/pet_manager/{entry.data['pet_id']}.jpg":
+            photo_path = Path(hass.config.path("www", "pet_manager", f"{entry.data['pet_id']}.jpg"))
+            await hass.async_add_executor_job(lambda: photo_path.unlink(missing_ok=True))
         await hass.config_entries.async_remove(entry.entry_id)
         await pet["store"].async_remove()
 
