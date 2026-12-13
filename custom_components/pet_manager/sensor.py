@@ -7,7 +7,12 @@ from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers.entity import EntityCategory
 from homeassistant.helpers.event import async_track_state_change_event
 
-from .const import DOMAIN, SIGNAL_UPDATE, CONF_TRACKER_ACTIVITY, CONF_TRACKER_BATTERY
+from .const import (
+    DOMAIN, SIGNAL_UPDATE, CONF_TRACKER_ACTIVITY, CONF_TRACKER_BATTERY,
+    CONF_SHARED_FEEDER_REMAINING, CONF_SHARED_FEEDER_BATTERY,
+    CONF_SHARED_FEEDER_PORTIONS, CONF_SHARED_FOUNTAIN_LEVEL,
+    CONF_SHARED_FOUNTAIN_LEAK,
+)
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, async_add_entities):
@@ -29,6 +34,17 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, async_add_e
         source_entity = entry.options.get(option_key)
         if source_entity:
             entities.append(PetLinkedEntitySensor(entry, source_entity, suffix, name, icon))
+    if entry.data.get("pet_id") == "django":
+        for option_key, suffix, name, icon in (
+            (CONF_SHARED_FEEDER_REMAINING, "s30d_food_remaining", "S30D · Nourriture restante", "mdi:food"),
+            (CONF_SHARED_FEEDER_BATTERY, "s30d_battery", "S30D · Batterie", "mdi:battery"),
+            (CONF_SHARED_FEEDER_PORTIONS, "s30d_manual_portions", "S30D · Portions réglées", "mdi:counter"),
+            (CONF_SHARED_FOUNTAIN_LEVEL, "fountain_water_level", "Fontaine · Niveau d'eau", "mdi:water"),
+            (CONF_SHARED_FOUNTAIN_LEAK, "fountain_leak", "Fontaine · Détection de fuite", "mdi:water-alert"),
+        ):
+            source_entity = entry.options.get(option_key)
+            if source_entity:
+                entities.append(PetLinkedEntitySensor(entry, source_entity, suffix, name, icon))
     async_add_entities(entities)
 
 
