@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import uuid
+
 import voluptuous as vol
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, ServiceCall
@@ -63,7 +65,8 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         if not hass.data[DOMAIN]["pets"] and hass.data[DOMAIN]["services_registered"]:
             for name in (
                 "log_weight", "log_meal", "log_water", "add_health_event",
-                "start_walk", "log_potty", "end_walk",
+                "start_walk", "log_potty", "end_walk", "edit_event",
+                "delete_event", "update_profile",
             ):
                 hass.services.async_remove(DOMAIN, name)
             hass.data[DOMAIN]["services_registered"] = False
@@ -89,6 +92,7 @@ def _register_services(hass: HomeAssistant) -> None:
     async def add_record(call: ServiceCall, kind: str, value_key: str | None = None):
         pet = get_pet(call)
         record = {
+            "id": uuid.uuid4().hex,
             "type": kind,
             "created_at": dt_util.now().isoformat(),
             "note": call.data.get("note", ""),
@@ -100,6 +104,34 @@ def _register_services(hass: HomeAssistant) -> None:
             if key in call.data:
                 record[key] = call.data[key]
         pet["records"].append(record)
+        await save(pet)
+
+    async def edit_event(call: ServiceCall):
+        pet = get_pet(call)
+        record = next((r for r in pet["records"] if r.get("id") == call.data["event_id"]), None)
+        if record is None:
+            raise vol.Invalid("Événement introuvable.")
+        for key in ("title", "description", "category", "due_date", "note", "value"):
+            if key in call.data:
+                record[key] = call.data[key]
+        await save(pet)
+
+    async def delete_event(call: ServiceCall):
+        pet = get_pet(call)
+        before = len(pet["records"])
+        pet["records"] = [r for r in pet["records"] if r.get("id") != call.data["event_id"]]
+        if len(pet["records"]) == before:
+            raise vol.Invalid("Événement introuvable.")
+        await save(pet)
+
+    async def update_profile(call: ServiceCall):
+        pet = get_pet(call)
+        entry = pet["entry"]
+        updated = dict(entry.data)
+        for key in ("name", "species", "breed", "birth_date", "weight_kg", "photo"):
+            if key in call.data:
+                updated[key] = call.data[key]
+        hass.config_entries.async_update_entry(entry, data=updated, title=updated.get("name", entry.title))
         await save(pet)
 
     async def log_weight(call: ServiceCall):
@@ -211,6 +243,29 @@ def _register_services(hass: HomeAssistant) -> None:
             vol.Required("pet_id"): cv.string,
             vol.Optional("note", default=""): cv.string,
         }),
+        "edit_event": vol.Schema({
+            vol.Required("pet_id"): cv.string,
+            vol.Required("event_id"): cv.string,
+            vol.Optional("title"): cv.string,
+            vol.Optional("description"): cv.string,
+            vol.Optional("category"): cv.string,
+            vol.Optional("due_date"): cv.string,
+            vol.Optional("note"): cv.string,
+            vol.Optional("value"): vol.Coerce(float),
+        }),
+        "delete_event": vol.Schema({
+            vol.Required("pet_id"): cv.string,
+            vol.Required("event_id"): cv.string,
+        }),
+        "update_profile": vol.Schema({
+            vol.Required("pet_id"): cv.string,
+            vol.Optional("name"): cv.string,
+            vol.Optional("species"): vol.In(["dog", "cat", "other"]),
+            vol.Optional("breed"): cv.string,
+            vol.Optional("birth_date"): cv.string,
+            vol.Optional("weight_kg"): vol.All(vol.Coerce(float), vol.Range(min=0, max=200)),
+            vol.Optional("photo"): cv.string,
+        }),
     }
     handlers = {
         "log_weight": log_weight,
@@ -220,6 +275,9 @@ def _register_services(hass: HomeAssistant) -> None:
         "start_walk": start_walk,
         "log_potty": log_potty,
         "end_walk": end_walk,
+        "edit_event": edit_event,
+        "delete_event": delete_event,
+        "update_profile": update_profile,
     }
     for name, handler in handlers.items():
         hass.services.async_register(DOMAIN, name, handler, schema=schemas[name])
