@@ -43,7 +43,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, async_add_e
             (CONF_SHARED_FOUNTAIN_LEVEL, "fountain_water_level", "Fontaine · Niveau d'eau", "mdi:water"),
             (CONF_SHARED_FOUNTAIN_LEAK, "fountain_leak", "Fontaine · Détection de fuite", "mdi:water-alert"),
             (CONF_SHARED_FEEDER_BOWL_1, "s30d_bowl_1", "S30D · Bol 1 (à identifier)", "mdi:bowl"),
-            (CONF_SHARED_FEEDER_BOWL_2, "s30d_bowl_2", "S30D · Bol 2 (à identifier)", "mdi:bowl),
+            (CONF_SHARED_FEEDER_BOWL_2, "s30d_bowl_2", "S30D · Bol 2 (à identifier)", "mdi:bowl"),
         ):
             source_entity = entry.options.get(option_key)
             if source_entity:
