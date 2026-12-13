@@ -2,7 +2,7 @@ class PetManagerCard extends HTMLElement {
   setConfig(config) {
     if (!config.pet_id) throw new Error("pet_id is required");
     this.config = config;
-    this.attachShadow({ mode: "open" });
+    if (!this.shadowRoot) this.attachShadow({ mode: "open" });
   }
   set hass(value) { this._hass = value; this.render(); }
   getCardSize() { return 6; }
@@ -24,7 +24,7 @@ class PetManagerCard extends HTMLElement {
     canvas.width = Math.round(img.width * scale); canvas.height = Math.round(img.height * scale);
     canvas.getContext("2d").drawImage(img, 0, 0, canvas.width, canvas.height);
     URL.revokeObjectURL(url);
-    await this.call("update_profile", {photo:canvas.toDataURL("image/jpeg", 0.75)});
+    return canvas.toDataURL("image/jpeg", 0.75);
   }
   render() {
     if (!this._hass || !this.shadowRoot) return;
@@ -63,9 +63,10 @@ class PetManagerCard extends HTMLElement {
     this.shadowRoot.querySelectorAll("[data-close]").forEach(b => b.onclick = () => this.shadowRoot.getElementById(b.dataset.close).hidden = true);
     this.shadowRoot.getElementById("profile-form").onsubmit = async ev => {
       ev.preventDefault(); const f = ev.currentTarget, d = new FormData(f);
-      await this.call("update_profile", {name:d.get("name"),species:d.get("species"),breed:d.get("breed"),
-        birth_date:d.get("birth_date") || undefined,weight_kg:d.get("weight_kg") ? Number(d.get("weight_kg")) : undefined});
-      if (f.elements.photo.files[0]) await this.photo(f.elements.photo.files[0]);
+      const payload = {name:d.get("name"),species:d.get("species"),breed:d.get("breed"),
+        birth_date:d.get("birth_date") || undefined,weight_kg:d.get("weight_kg") ? Number(d.get("weight_kg")) : undefined};
+      if (f.elements.photo.files[0]) payload.photo = await this.photo(f.elements.photo.files[0]);
+      await this.call("update_profile", payload);
       f.hidden = true;
     };
     this.shadowRoot.getElementById("health-form").onsubmit = async ev => {
