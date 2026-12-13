@@ -74,9 +74,17 @@ class PetManagerOptionsFlow(config_entries.OptionsFlow):
         numbers = selector.EntitySelector(
             selector.EntitySelectorConfig(domain=["number"])
         )
-        services = selector.ServiceSelector()
+        notify_services = [
+            {"value": f"notify.{service}", "label": f"notify.{service}"}
+            for service in self.hass.services.async_services().get("notify", {})
+        ]
+        notify_selector = (
+            selector.SelectSelector(selector.SelectSelectorConfig(
+                options=notify_services, mode=selector.SelectSelectorMode.DROPDOWN
+            )) if notify_services else selector.TextSelector()
+        )
         schema_fields = {
-            vol.Optional(CONF_CARE_NOTIFY_SERVICE): services,
+            vol.Optional(CONF_CARE_NOTIFY_SERVICE, default=current.get(CONF_CARE_NOTIFY_SERVICE)): notify_selector,
             vol.Optional(CONF_TRACKER, default=current.get(CONF_TRACKER)): entity,
             vol.Optional(CONF_WALK_LOCATION, default=current.get(CONF_WALK_LOCATION)): entity,
             vol.Optional(CONF_TRACKER_BATTERY, default=current.get(CONF_TRACKER_BATTERY)): sensors,
