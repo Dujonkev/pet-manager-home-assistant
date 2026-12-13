@@ -57,6 +57,7 @@ class PetBaseSensor(SensorEntity):
     def __init__(self, entry, pet, unique_suffix: str):
         self.entry, self.pet = entry, pet
         self._attr_unique_id = f"{entry.data['pet_id']}_{unique_suffix}"
+        self._attr_suggested_object_id = f"{entry.data['pet_id']}_{unique_suffix}"
 
     async def async_added_to_hass(self):
         self.async_on_remove(async_dispatcher_connect(
@@ -105,7 +106,7 @@ class PetEventsSensor(PetBaseSensor):
 
     @property
     def extra_state_attributes(self):
-        return {"records": self.pet["records"]}
+        return {"pet_id": self.entry.data["pet_id"], "records": self.pet["records"]}
 
 
 class PetTotalSensor(PetBaseSensor):
@@ -188,6 +189,7 @@ class PetLinkedEntitySensor(SensorEntity):
     def __init__(self, entry, source_entity: str, suffix: str, name: str, icon: str):
         self.source_entity = source_entity
         self._attr_unique_id = f"{entry.data['pet_id']}_{suffix}"
+        self._attr_suggested_object_id = f"{entry.data['pet_id']}_{suffix}"
         self._attr_name = name
         self._attr_icon = icon
 
@@ -217,6 +219,7 @@ class PetLinkedEntitySensor(SensorEntity):
             return {"source_entity": self.source_entity}
         return {
             "source_entity": self.source_entity,
+            "pet_manager_pet_id": self._attr_unique_id.split("_", 1)[0],
             "source_friendly_name": state.attributes.get("friendly_name"),
             "source_last_changed": state.last_changed.isoformat(),
         }
