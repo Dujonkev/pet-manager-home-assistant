@@ -189,6 +189,8 @@ def _register_services(hass: HomeAssistant) -> None:
                 record[key] = call.data[key]
         pet["records"].append(record)
         await save(pet)
+        if kind == "health_event":
+            await _async_check_care_reminders(hass, dt_util.now())
 
     async def edit_event(call: ServiceCall):
         pet = get_pet(call)
@@ -211,6 +213,8 @@ def _register_services(hass: HomeAssistant) -> None:
             if key in call.data:
                 record[key] = call.data[key]
         await save(pet)
+        if record.get("type") == "health_event":
+            await _async_check_care_reminders(hass, dt_util.now())
 
     async def delete_event(call: ServiceCall):
         pet = get_pet(call)
@@ -314,6 +318,7 @@ def _register_services(hass: HomeAssistant) -> None:
                 break
 
         event = {
+            "id": uuid.uuid4().hex,
             "type": call.data["potty_type"],
             "created_at": dt_util.now().isoformat(),
             "note": call.data.get("note", ""),
