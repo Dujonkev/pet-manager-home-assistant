@@ -47,16 +47,7 @@ type: custom:pet-manager-card
 pet_id: django
 ```
 
-Ajouter une carte par animal en remplaçant `django` par son identifiant. Les entités peuvent être précisées si Home Assistant leur a attribué un identifiant différent :
-
-```yaml
-type: custom:pet-manager-card
-pet_id: django
-profile_entity: sensor.django_profile
-events_entity: sensor.django_events
-```
-
-La carte permet de modifier le nom, l'espèce, la race, la date de naissance, le poids et la photo. Les photos sont compressées avant d'être stockées dans la configuration de l'intégration. Le bouton de suppression du profil supprime également son historique : confirmation obligatoire dans l'interface.
+Ajouter une carte par animal en remplaçant `django` par son identifiant. La carte retrouve automatiquement les capteurs de profil et de journal à partir de leur attribut `pet_id`, sans supposer leurs identifiants générés par Home Assistant. Elle permet de modifier le nom, l'espèce, la race, la date de naissance, le poids et la photo. Les photos sont compressées avant d'être stockées dans la configuration de l'intégration. Le bouton de suppression du profil supprime également son historique : confirmation obligatoire dans l'interface.
 
 ## Rappels de soins
 
