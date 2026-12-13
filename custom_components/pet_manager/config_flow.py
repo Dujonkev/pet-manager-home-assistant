@@ -11,6 +11,10 @@ from .const import (
     DOMAIN, CONF_NAME, CONF_SPECIES, CONF_BREED, CONF_BIRTH_DATE,
     CONF_WEIGHT, CONF_PHOTO, CONF_TRACKER, CONF_WALK_LOCATION,
     CONF_TRACKER_BATTERY, CONF_TRACKER_ACTIVITY,
+    CONF_SHARED_FEEDER_REMAINING, CONF_SHARED_FEEDER_BATTERY,
+    CONF_SHARED_FEEDER_PORTIONS, CONF_SHARED_FOUNTAIN_LEVEL,
+    CONF_SHARED_FOUNTAIN_LEAK, CONF_SHARED_FEEDER_BOWL_1,
+    CONF_SHARED_FEEDER_BOWL_2, CONF_CARE_NOTIFY_SERVICE,
 )
 
 
@@ -64,10 +68,40 @@ class PetManagerOptionsFlow(config_entries.OptionsFlow):
         sensors = selector.EntitySelector(
             selector.EntitySelectorConfig(domain=["sensor"])
         )
-        schema = vol.Schema({
-            vol.Optional(CONF_TRACKER, default=current.get(CONF_TRACKER)): entity,
-            vol.Optional(CONF_WALK_LOCATION, default=current.get(CONF_WALK_LOCATION)): entity,
-            vol.Optional(CONF_TRACKER_BATTERY, default=current.get(CONF_TRACKER_BATTERY)): sensors,
-            vol.Optional(CONF_TRACKER_ACTIVITY, default=current.get(CONF_TRACKER_ACTIVITY)): sensors,
-        })
-        return self.async_show_form(step_id="init", data_schema=schema)
+        binary_sensors = selector.EntitySelector(
+            selector.EntitySelectorConfig(domain=["binary_sensor"])
+        )
+        numbers = selector.EntitySelector(
+            selector.EntitySelectorConfig(domain=["number"])
+        )
+        notify_services = [
+            {"value": f"notify.{service}", "label": f"notify.{service}"}
+            for service in self.hass.services.async_services().get("notify", {})
+        ]
+        notify_selector = (
+            selector.SelectSelector(selector.SelectSelectorConfig(
+                options=notify_services, mode=selector.SelectSelectorMode.DROPDOWN
+            )) if notify_services else selector.TextSelector()
+        )
+        def option_key(key, fallback=None):
+            value = current.get(key, fallback)
+            return vol.Optional(key, default=value) if value is not None else vol.Optional(key)
+
+        schema_fields = {
+            option_key(CONF_CARE_NOTIFY_SERVICE): notify_selector,
+            option_key(CONF_TRACKER): entity,
+            option_key(CONF_WALK_LOCATION): entity,
+            option_key(CONF_TRACKER_BATTERY): sensors,
+            option_key(CONF_TRACKER_ACTIVITY): sensors,
+        }
+        if self.config_entry.data.get("pet_id") == "django":
+            schema_fields.update({
+                vol.Optional(CONF_SHARED_FEEDER_REMAINING, default=current.get(CONF_SHARED_FEEDER_REMAINING, "sensor.s30d_food_remaining")): sensors,
+                vol.Optional(CONF_SHARED_FEEDER_BATTERY, default=current.get(CONF_SHARED_FEEDER_BATTERY, "sensor.s30d_battery")): sensors,
+                vol.Optional(CONF_SHARED_FEEDER_PORTIONS, default=current.get(CONF_SHARED_FEEDER_PORTIONS, "number.s30d_manual_feed_portions")): numbers,
+                vol.Optional(CONF_SHARED_FOUNTAIN_LEVEL, default=current.get(CONF_SHARED_FOUNTAIN_LEVEL, "sensor.fontaine_a_eaux_niveau_d_eau")): sensors,
+                vol.Optional(CONF_SHARED_FOUNTAIN_LEAK, default=current.get(CONF_SHARED_FOUNTAIN_LEAK, "binary_sensor.fuite_gamelle_water_leak")): binary_sensors,
+                option_key(CONF_SHARED_FEEDER_BOWL_1): sensors,
+                option_key(CONF_SHARED_FEEDER_BOWL_2): sensors,
+            })
+        return self.async_show_form(step_id="init", data_schema=vol.Schema(schema_fields))

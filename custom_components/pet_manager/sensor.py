@@ -7,13 +7,20 @@ from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers.entity import EntityCategory
 from homeassistant.helpers.event import async_track_state_change_event
 
-from .const import DOMAIN, SIGNAL_UPDATE, CONF_TRACKER_ACTIVITY, CONF_TRACKER_BATTERY
+from .const import (
+    DOMAIN, SIGNAL_UPDATE, CONF_TRACKER_ACTIVITY, CONF_TRACKER_BATTERY,
+    CONF_SHARED_FEEDER_REMAINING, CONF_SHARED_FEEDER_BATTERY,
+    CONF_SHARED_FEEDER_PORTIONS, CONF_SHARED_FOUNTAIN_LEVEL,
+    CONF_SHARED_FOUNTAIN_LEAK, CONF_SHARED_FEEDER_BOWL_1,
+    CONF_SHARED_FEEDER_BOWL_2,
+)
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, async_add_entities):
     pet = hass.data[DOMAIN]["pets"][entry.data["pet_id"]]
     entities = [
         PetProfileSensor(entry, pet),
+        PetEventsSensor(entry, pet),
         PetTotalSensor(entry, pet, "weight", "Dernier poids", "kg"),
         PetTotalSensor(entry, pet, "meal", "Dernier repas enregistré", "g"),
         PetTotalSensor(entry, pet, "water", "Dernière eau enregistrée", "ml"),
@@ -28,6 +35,19 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, async_add_e
         source_entity = entry.options.get(option_key)
         if source_entity:
             entities.append(PetLinkedEntitySensor(entry, source_entity, suffix, name, icon))
+    if entry.data.get("pet_id") == "django":
+        for option_key, suffix, name, icon in (
+            (CONF_SHARED_FEEDER_REMAINING, "s30d_food_remaining", "S30D · Nourriture restante", "mdi:food"),
+            (CONF_SHARED_FEEDER_BATTERY, "s30d_battery", "S30D · Batterie", "mdi:battery"),
+            (CONF_SHARED_FEEDER_PORTIONS, "s30d_manual_portions", "S30D · Portions réglées", "mdi:counter"),
+            (CONF_SHARED_FOUNTAIN_LEVEL, "fountain_water_level", "Fontaine · Niveau d'eau", "mdi:water"),
+            (CONF_SHARED_FOUNTAIN_LEAK, "fountain_leak", "Fontaine · Détection de fuite", "mdi:water-alert"),
+            (CONF_SHARED_FEEDER_BOWL_1, "s30d_bowl_1", "S30D · Bol 1 (à identifier)", "mdi:bowl"),
+            (CONF_SHARED_FEEDER_BOWL_2, "s30d_bowl_2", "S30D · Bol 2 (à identifier)", "mdi:bowl"),
+        ):
+            source_entity = entry.options.get(option_key)
+            if source_entity:
+                entities.append(PetLinkedEntitySensor(entry, source_entity, suffix, name, icon))
     async_add_entities(entities)
 
 
@@ -68,6 +88,24 @@ class PetProfileSensor(PetBaseSensor):
             key: self.entry.data.get(key)
             for key in ("pet_id", "species", "breed", "birth_date", "weight_kg", "photo")
         }
+
+
+class PetEventsSensor(PetBaseSensor):
+    """Expose the complete event journal for the management dashboard."""
+
+    _attr_name = "Événements"
+    _attr_icon = "mdi:clipboard-list"
+
+    def __init__(self, entry, pet):
+        super().__init__(entry, pet, "events")
+
+    @property
+    def native_value(self):
+        return len(self.pet["records"])
+
+    @property
+    def extra_state_attributes(self):
+        return {"pet_id": self.entry.data["pet_id"], "records": self.pet["records"]}
 
 
 class PetTotalSensor(PetBaseSensor):
@@ -149,6 +187,7 @@ class PetLinkedEntitySensor(SensorEntity):
 
     def __init__(self, entry, source_entity: str, suffix: str, name: str, icon: str):
         self.source_entity = source_entity
+        self.pet_id = entry.data["pet_id"]
         self._attr_unique_id = f"{entry.data['pet_id']}_{suffix}"
         self._attr_name = name
         self._attr_icon = icon
@@ -179,6 +218,7 @@ class PetLinkedEntitySensor(SensorEntity):
             return {"source_entity": self.source_entity}
         return {
             "source_entity": self.source_entity,
+            "pet_manager_pet_id": self.pet_id,
             "source_friendly_name": state.attributes.get("friendly_name"),
             "source_last_changed": state.last_changed.isoformat(),
         }

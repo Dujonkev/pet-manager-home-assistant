@@ -21,13 +21,21 @@
   "options": {
     "step": {
       "init": {
-        "title": "GPS et traceur de cet animal",
-        "description": "Choisis le GPS du téléphone pour les événements de promenade. Le traceur Tractive peut servir de repli. Les appareils partagés (distributeur et fontaine) ne sont volontairement pas associés à un profil individuel.",
+        "title": "GPS, appareils partagés et rappels",
+        "description": "Configure la position, les capteurs partagés du distributeur et de la fontaine, ainsi que le service de notification des rappels de soins. Les capteurs partagés ne prouvent pas quel animal a consommé.",
         "data": {
           "tracker": "Traceur GPS de l'animal (repli)",
           "walk_location": "Position GPS prioritaire pour les promenades",
           "tracker_battery": "Batterie du traceur",
-          "tracker_activity": "Activité du traceur"
+          "tracker_activity": "Activité du traceur",
+          "shared_feeder_remaining": "S30D · Nourriture restante (commun)",
+          "shared_feeder_battery": "S30D · Batterie (commun)",
+          "shared_feeder_portions": "S30D · Portions réglées (commun)",
+          "shared_fountain_level": "Fontaine Tuya · Niveau d'eau (commun)",
+          "shared_fountain_leak": "Fontaine Tuya · Détection de fuite (commun)",
+          "care_notify_service": "Service de notification (ex. Galaxy S24)",
+          "shared_feeder_bowl_1": "S30D · Capteur du bol 1 (à identifier)",
+          "shared_feeder_bowl_2": "S30D · Capteur du bol 2 (à identifier)"
         }
       }
     }

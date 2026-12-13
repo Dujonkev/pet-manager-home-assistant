@@ -1,31 +1,37 @@
 # Contribuer à Pet Manager
 
-Les contributions qui améliorent la fiabilité, la clarté et l'usage de l'intégration sont les bienvenues. L'interface et la documentation destinées aux utilisateurs sont en français.
+Merci de vouloir améliorer Pet Manager. Les propositions qui améliorent la fiabilité, l'accessibilité ou la clarté de l'interface en français sont les bienvenues.
 
-## Signaler un problème
+## Avant de commencer
 
-Ouvrez une [issue](https://github.com/Dujonkev/pet-manager-home-assistant/issues) en précisant :
+- Ouvrez une issue pour décrire un problème ou une modification importante.
+- Pour un bogue, indiquez la version de Home Assistant, la version de Pet Manager, les étapes de reproduction et le résultat attendu.
+- Retirez les jetons d'accès, adresses publiques et données personnelles des captures ou journaux.
+- Ne présumez pas qu'un compteur partagé permet d'attribuer une consommation à un animal. Toute attribution doit s'appuyer sur un capteur qui identifie réellement l'animal.
 
-- la version de Home Assistant et de Pet Manager;
-- les étapes pour reproduire le problème;
-- le résultat attendu et le résultat obtenu;
-- les journaux utiles, après avoir supprimé les jetons, adresses et données personnelles.
+## Environnement de développement
 
-Pour une évolution importante, décrivez d'abord le besoin dans une issue afin de convenir de la solution.
-
-## Vérifications de la branche `main`
-
-La CI utilise Python 3.12 et vérifie la compilation Python, les fichiers JSON et les fichiers YAML. Depuis la racine du dépôt, ces commandes reproduisent ses contrôles :
+Le dépôt utilise Python 3.13 pour ses vérifications automatisées. Il faut également Node.js pour contrôler le JavaScript de la carte. Depuis la racine du dépôt, installez les dépendances de validation :
 
 ```bash
-python -m pip install pyyaml
+python -m pip install pytest pytest-homeassistant-custom-component pyyaml
+```
+
+## Vérifications
+
+Lancez les mêmes commandes que la CI avant d'ouvrir une pull request :
+
+```bash
 python -m compileall -q custom_components/pet_manager
+python -m unittest discover -s tests -v
+pytest -q tests/test_homeassistant.py
+node --check custom_components/pet_manager/www/pet-manager-card.js
 python -m json.tool custom_components/pet_manager/manifest.json > /dev/null
 python -m json.tool custom_components/pet_manager/translations/fr.json > /dev/null
 python -m json.tool hacs.json > /dev/null
 ```
 
-Pour analyser les fichiers YAML :
+Vérifiez aussi les fichiers YAML :
 
 ```bash
 python - <<'PY'
@@ -43,17 +49,18 @@ for path in paths:
 PY
 ```
 
-Ces contrôles sont statiques : ils ne démarrent pas Home Assistant et ne valident pas les intégrations ou appareils d'une installation réelle. Vérifiez manuellement les changements sur une instance de test avant de les utiliser au quotidien. La branche `main` ne dispose pas encore de tests fonctionnels automatisés.
+Les vérifications automatisées ne remplacent pas un essai manuel sur une instance Home Assistant de test. Pour les changements qui touchent aux options, services, rappels, photos ou cartes, ajoutez ou mettez à jour les tests pertinents et vérifiez le parcours dans Home Assistant.
 
-## Principes de développement
+## Principes du projet
 
-- Conserver les données de chaque animal séparées.
-- Ne pas supposer que les identifiants d'entités d'une maison sont universels.
-- Ne pas attribuer automatiquement un repas ou une quantité d'eau sans donnée qui identifie réellement l'animal.
-- Lors d'une migration, préserver les journaux existants et expliquer toute transformation.
-- Documenter les options nécessaires et les limites observées.
-- Ne pas ajouter de secret, jeton ou donnée personnelle au dépôt.
+- Garder l'interface utilisateur et la documentation en français.
+- Conserver les données de chaque animal séparées et utiliser des identifiants d'événements stables.
+- Ne pas supprimer ni remplacer des données existantes lors d'une migration.
+- Vérifier les entités configurables; ne pas supposer que les noms d'entités d'une maison sont universels.
+- Décrire clairement les limites et toute configuration requise.
+- Ne jamais inclure de secrets ou de données personnelles dans le dépôt.
 
 ## Pull requests
 
-Une pull request doit expliquer le besoin, résumer les changements et indiquer les vérifications effectuées. Mentionnez clairement les vérifications manuelles Home Assistant qui restent à faire.
+Une pull request utile décrit le problème, le changement apporté et la manière dont il a été vérifié. Indiquez explicitement si une vérification manuelle Home Assistant reste à faire.
+

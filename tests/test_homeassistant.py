@@ -1,0 +1,111 @@
+"""Home Assistant runtime tests for Pet Manager services and reminders."""
+from datetime import timedelta
+from pathlib import Path
+import sys
+from unittest.mock import AsyncMock
+
+import pytest
+
+# Ensure the repository root is importable when pytest selects tests/ as rootdir.
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from homeassistant.config_entries import ConfigEntryState
+from homeassistant.setup import async_setup_component
+from homeassistant.util import dt as dt_util
+from pytest_homeassistant_custom_component.common import MockConfigEntry
+
+from custom_components.pet_manager import _async_check_care_reminders
+from custom_components.pet_manager.const import DOMAIN, CONF_CARE_NOTIFY_SERVICE
+
+
+@pytest.fixture(autouse=True)
+def enable_custom_integrations_fixture(enable_custom_integrations):
+    """Allow loading the local custom integration in Home Assistant tests."""
+    yield
+
+
+async def setup_pet(hass, options=None):
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        title="Django",
+        data={"pet_id": "django", "name": "Django", "species": "dog", "kind": "pet"},
+        options=options or {},
+    )
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    assert entry.state is ConfigEntryState.LOADED
+    return entry
+
+
+def event_sensor(hass):
+    return next(
+        state for state in hass.states.async_all("sensor")
+        if state.attributes.get("pet_id") == "django"
+        and isinstance(state.attributes.get("records"), list)
+    )
+
+
+@pytest.mark.asyncio
+async def test_event_create_edit_delete_services(hass):
+    await setup_pet(hass)
+    await hass.services.async_call(
+        DOMAIN, "log_meal",
+        {"pet_id": "django", "amount_g": 45, "note": "Croquettes"},
+        blocking=True,
+    )
+    record = event_sensor(hass).attributes["records"][-1]
+    assert record["type"] == "meal"
+    assert record["value"] == 45
+    assert record["id"]
+
+    await hass.services.async_call(
+        DOMAIN, "edit_event",
+        {"pet_id": "django", "event_id": record["id"], "note": "Repas du soir"},
+        blocking=True,
+    )
+    edited = next(r for r in event_sensor(hass).attributes["records"] if r["id"] == record["id"])
+    assert edited["note"] == "Repas du soir"
+
+    await hass.services.async_call(
+        DOMAIN, "delete_event",
+        {"pet_id": "django", "event_id": record["id"]},
+        blocking=True,
+    )
+    assert all(r["id"] != record["id"] for r in event_sensor(hass).attributes["records"])
+
+
+@pytest.mark.asyncio
+async def test_profile_update_service(hass):
+    entry = await setup_pet(hass)
+    await hass.services.async_call(
+        DOMAIN, "update_profile",
+        {"pet_id": "django", "name": "Django modifié", "breed": "Croisé"},
+        blocking=True,
+    )
+    await hass.async_block_till_done()
+    assert entry.data["name"] == "Django modifié"
+    assert entry.title == "Django modifié"
+
+
+@pytest.mark.asyncio
+async def test_due_care_reminder_creates_persistent_and_mobile_notification(hass):
+    notify = AsyncMock()
+    hass.services.async_register("notify", "test_phone", notify)
+    await async_setup_component(hass, "persistent_notification", {})
+    await hass.async_block_till_done()
+    await setup_pet(hass, {CONF_CARE_NOTIFY_SERVICE: "notify.test_phone"})
+
+    due = (dt_util.now().date() - timedelta(days=1)).isoformat()
+    await hass.services.async_call(
+        DOMAIN, "add_health_event",
+        {"pet_id": "django", "category": "vaccine", "title": "Rappel vaccin", "due_date": due},
+        blocking=True,
+    )
+    await hass.async_block_till_done()
+    record = event_sensor(hass).attributes["records"][-1]
+
+    await _async_check_care_reminders(hass, dt_util.now())
+    reminded = next(r for r in event_sensor(hass).attributes["records"] if r["id"] == record["id"])
+    assert reminded["reminder_sent"] is True
+    notify.assert_awaited_once()
+    assert notify.await_args.args[0].data["title"].startswith("Pet Manager")
