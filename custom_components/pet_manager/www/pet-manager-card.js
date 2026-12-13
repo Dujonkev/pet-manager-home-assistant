@@ -29,8 +29,13 @@ class PetManagerCard extends HTMLElement {
   render() {
     if (!this._hass || !this.shadowRoot) return;
     const pet = this.config.pet_id;
-    const p = this._hass.states[this.config.profile_entity || ("sensor."+pet+"_profil")]?.attributes || {};
-    const records = this._hass.states[this.config.events_entity || ("sensor."+pet+"_evenements")]?.attributes?.records || [];
+    const states = Object.values(this._hass.states);
+    const profileState = this.config.profile_entity ? this._hass.states[this.config.profile_entity] :
+      states.find(s => s.attributes?.pet_id === pet && s.attributes?.species);
+    const eventsState = this.config.events_entity ? this._hass.states[this.config.events_entity] :
+      states.find(s => s.attributes?.pet_id === pet && Array.isArray(s.attributes?.records));
+    const p = profileState?.attributes || {};
+    const records = eventsState?.attributes?.records || [];
     const e = this.esc.bind(this);
     const shared = (this.config.shared_entities || []).map(id => {
       const state = this._hass.states[id];
