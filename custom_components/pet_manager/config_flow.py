@@ -11,6 +11,9 @@ from .const import (
     DOMAIN, CONF_NAME, CONF_SPECIES, CONF_BREED, CONF_BIRTH_DATE,
     CONF_WEIGHT, CONF_PHOTO, CONF_TRACKER, CONF_WALK_LOCATION,
     CONF_TRACKER_BATTERY, CONF_TRACKER_ACTIVITY,
+    CONF_SHARED_FEEDER_REMAINING, CONF_SHARED_FEEDER_BATTERY,
+    CONF_SHARED_FEEDER_PORTIONS, CONF_SHARED_FOUNTAIN_LEVEL,
+    CONF_SHARED_FOUNTAIN_LEAK,
 )
 
 
@@ -64,10 +67,24 @@ class PetManagerOptionsFlow(config_entries.OptionsFlow):
         sensors = selector.EntitySelector(
             selector.EntitySelectorConfig(domain=["sensor"])
         )
-        schema = vol.Schema({
+        binary_sensors = selector.EntitySelector(
+            selector.EntitySelectorConfig(domain=["binary_sensor"])
+        )
+        numbers = selector.EntitySelector(
+            selector.EntitySelectorConfig(domain=["number"])
+        )
+        schema_fields = {
             vol.Optional(CONF_TRACKER, default=current.get(CONF_TRACKER)): entity,
             vol.Optional(CONF_WALK_LOCATION, default=current.get(CONF_WALK_LOCATION)): entity,
             vol.Optional(CONF_TRACKER_BATTERY, default=current.get(CONF_TRACKER_BATTERY)): sensors,
             vol.Optional(CONF_TRACKER_ACTIVITY, default=current.get(CONF_TRACKER_ACTIVITY)): sensors,
-        })
-        return self.async_show_form(step_id="init", data_schema=schema)
+        }
+        if self.config_entry.data.get("pet_id") == "django":
+            schema_fields.update({
+                vol.Optional(CONF_SHARED_FEEDER_REMAINING, default=current.get(CONF_SHARED_FEEDER_REMAINING, "sensor.s30d_food_remaining")): sensors,
+                vol.Optional(CONF_SHARED_FEEDER_BATTERY, default=current.get(CONF_SHARED_FEEDER_BATTERY, "sensor.s30d_battery")): sensors,
+                vol.Optional(CONF_SHARED_FEEDER_PORTIONS, default=current.get(CONF_SHARED_FEEDER_PORTIONS, "number.s30d_manual_feed_portions")): numbers,
+                vol.Optional(CONF_SHARED_FOUNTAIN_LEVEL, default=current.get(CONF_SHARED_FOUNTAIN_LEVEL, "sensor.fontaine_a_eaux_niveau_d_eau")): sensors,
+                vol.Optional(CONF_SHARED_FOUNTAIN_LEAK, default=current.get(CONF_SHARED_FOUNTAIN_LEAK, "binary_sensor.fuite_gamelle_water_leak")): binary_sensors,
+            })
+        return self.async_show_form(step_id="init", data_schema=vol.Schema(schema_fields))
