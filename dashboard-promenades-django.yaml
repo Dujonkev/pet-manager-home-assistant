@@ -123,6 +123,8 @@ cards:
       include:
         - domain: device_tracker
           integration: pet_manager
+          attributes:
+            pet_id: django
           options:
             secondary_info: last-changed
     sort:
