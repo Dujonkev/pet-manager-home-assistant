@@ -1,8 +1,13 @@
 """Home Assistant runtime tests for Pet Manager services and reminders."""
 from datetime import timedelta
+from pathlib import Path
+import sys
 from unittest.mock import AsyncMock
 
 import pytest
+
+# Ensure the repository root is importable when pytest selects tests/ as rootdir.
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.setup import async_setup_component
 from homeassistant.util import dt as dt_util
