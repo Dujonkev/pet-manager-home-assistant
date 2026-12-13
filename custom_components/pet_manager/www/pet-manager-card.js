@@ -70,7 +70,7 @@ class PetManagerCard extends HTMLElement {
       '<div class="alert"><b>⚠ '+overdue.length+' soin(s) en retard</b>'+overdue.slice(0,3).map(r=>'<small>'+e(r.title || "Soin")+' · '+e(this.date(r.due_date))+'</small>').join("")+'</div>' :
       nextCare.length ? '<div class="care-list">'+nextCare.map(r=>'<div class="care-row"><span>🩺 '+e(r.title || "Soin")+'</span><b>'+e(this.date(r.due_date))+'</b></div>').join("")+'</div>' :
       '<div class="empty-care">✓ Aucun rappel de soin à venir</div>';
-    this.shadowRoot.innerHTML = \`
+    this.shadowRoot.innerHTML = `
       <style>
         :host{display:block;color:var(--primary-text-color);--pm-accent:var(--primary-color)}
         *{box-sizing:border-box}.shell{padding:16px;background:var(--ha-card-background,var(--card-background-color));border:1px solid var(--divider-color);border-radius:18px;box-shadow:var(--ha-card-box-shadow)}
@@ -88,16 +88,16 @@ class PetManagerCard extends HTMLElement {
       </style>
       <ha-card class="shell">
         <header class="hero">
-          \${p.photo ? '<img class="avatar" src="'+e(p.photo)+'" alt="Photo de '+e(p.name || pet)+'">' : '<div class="avatar" style="display:grid;place-items:center;font-size:30px">🐾</div>'}
-          <div><h2>\${e(p.name || pet)}</h2><div class="sub muted">\${e(p.species==="dog"?"Chien":p.species==="cat"?"Chat":"Animal")}\${p.breed?" · "+e(p.breed):""}</div><span class="pill">\${e(p.birth_date ? "Né(e) le "+this.date(p.birth_date) : "Profil animal")}</span></div>
+          ${p.photo ? '<img class="avatar" src="'+e(p.photo)+'" alt="Photo de '+e(p.name || pet)+'">' : '<div class="avatar" style="display:grid;place-items:center;font-size:30px">🐾</div>'}
+          <div><h2>${e(p.name || pet)}</h2><div class="sub muted">${e(p.species==="dog"?"Chien":p.species==="cat"?"Chat":"Animal")}${p.breed?" · "+e(p.breed):""}</div><span class="pill">${e(p.birth_date ? "Né(e) le "+this.date(p.birth_date) : "Profil animal")}</span></div>
         </header>
         <div class="stats">
-          <div class="stat"><div class="value">\${latestWeight?e(latestWeight.value):"—"}</div><small>Poids (kg)</small></div>
-          <div class="stat"><div class="value">\${todayRecords.filter(r=>r.type==="meal").length}</div><small>Repas aujourd'hui</small></div>
-          <div class="stat"><div class="value">\${walk.filter(r=>r.created_at && new Date(r.created_at)>=today).length}</div><small>Promenades aujourd'hui</small></div>
-          <div class="stat"><div class="value">\${care.length}</div><small>Soins à suivre</small></div>
+          <div class="stat"><div class="value">${latestWeight?e(latestWeight.value):"—"}</div><small>Poids (kg)</small></div>
+          <div class="stat"><div class="value">${todayRecords.filter(r=>r.type==="meal").length}</div><small>Repas aujourd'hui</small></div>
+          <div class="stat"><div class="value">${walk.filter(r=>r.created_at && new Date(r.created_at)>=today).length}</div><small>Promenades aujourd'hui</small></div>
+          <div class="stat"><div class="value">${care.length}</div><small>Soins à suivre</small></div>
         </div>
-        <section class="section"><div class="section-head"><h3>🩺 Santé et rappels</h3><button class="small-btn" id="add-care">+ Ajouter</button></div><div class="care">\${careHtml}</div></section>
+        <section class="section"><div class="section-head"><h3>🩺 Santé et rappels</h3><button class="small-btn" id="add-care">+ Ajouter</button></div><div class="care">${careHtml}</div></section>
         <section class="section"><div class="section-head"><h3>Actions rapides</h3></div><div class="actions">
           <button class="action primary" id="quick-weight"><span>⚖️</span>Poids</button>
           <button class="action" id="quick-meal"><span>🍽️</span>Repas</button>
@@ -107,21 +107,21 @@ class PetManagerCard extends HTMLElement {
         <form id="log-form" hidden><div class="form-grid"><label>Type<select name="kind"><option value="weight">Poids</option><option value="meal">Repas</option><option value="water">Eau</option></select></label><label>Quantité<input name="value" type="number" min="0" step="0.1" required></label><label class="full">Note<input name="note"></label></div><div class="form-actions"><button type="submit">Enregistrer</button><button type="button" class="small-btn" data-close="log-form">Annuler</button></div></form>
         <form id="health-form" hidden><div class="form-grid"><label>Catégorie<select name="category"><option value="vaccine">Vaccin</option><option value="medication">Médicament</option><option value="deworming">Vermifuge</option><option value="antiparasitic">Antiparasitaire</option><option value="vet_visit">Vétérinaire</option><option value="examination">Examen</option><option value="other">Autre</option></select></label><label>Intitulé<input name="title" required></label><label>Échéance<input name="due_date" type="date"></label><label class="full">Détails<textarea name="description"></textarea></label></div><div class="form-actions"><button type="submit">Enregistrer le soin</button><button type="button" class="small-btn" data-close="health-form">Annuler</button></div></form>
         </section>
-        <details><summary>Équipements connectés (\${sharedStates.length})</summary><div class="devices" style="margin-top:9px">\${shared || '<p class="empty">Aucun équipement associé.</p>'}</div></details>
-        <section class="section"><div class="section-head"><h3>Journal d'activité</h3><span class="muted" style="font-size:11px">\${records.length} entrée(s)</span></div>
+        <details><summary>Équipements connectés (${sharedStates.length})</summary><div class="devices" style="margin-top:9px">${shared || '<p class="empty">Aucun équipement associé.</p>'}</div></details>
+        <section class="section"><div class="section-head"><h3>Journal d'activité</h3><span class="muted" style="font-size:11px">${records.length} entrée(s)</span></div>
           <div class="filters"><input id="search" type="search" placeholder="Rechercher dans le journal…"><select id="filter"><option value="all">Tout</option><option value="weight">Poids</option><option value="meal">Repas</option><option value="water">Eau</option><option value="health_event">Soins</option><option value="walk">Promenades</option><option value="pee">Pipi</option><option value="poop">Caca</option></select></div>
-          <div id="events">\${rows || '<p class="empty">Aucune activité enregistrée pour le moment.</p>'}</div>
+          <div id="events">${rows || '<p class="empty">Aucune activité enregistrée pour le moment.</p>'}</div>
         </section>
         <details><summary>Gestion du profil</summary>
           <div class="toolbar" style="margin-top:9px"><button id="profile">Modifier le profil</button><button id="remove-profile" class="danger">Supprimer le profil</button></div>
           <form id="profile-form" hidden><div class="form-grid">
-            <label>Nom<input name="name" required value="\${e(p.name || pet)}"></label>
-            <label>Espèce<select name="species"><option value="dog" \${p.species==="dog"?"selected":""}>Chien</option><option value="cat" \${p.species==="cat"?"selected":""}>Chat</option><option value="other" \${p.species==="other"?"selected":""}>Autre</option></select></label>
-            <label>Race<input name="breed" value="\${e(p.breed || "")}"></label><label>Date de naissance<input name="birth_date" type="date" value="\${e(p.birth_date || "")}"></label>
-            <label>Poids actuel (kg)<input name="weight_kg" type="number" min="0" step="0.1" value="\${e(p.weight_kg ?? "")}"></label><label>Photo<input name="photo" type="file" accept="image/*"></label>
+            <label>Nom<input name="name" required value="${e(p.name || pet)}"></label>
+            <label>Espèce<select name="species"><option value="dog" ${p.species==="dog"?"selected":""}>Chien</option><option value="cat" ${p.species==="cat"?"selected":""}>Chat</option><option value="other" ${p.species==="other"?"selected":""}>Autre</option></select></label>
+            <label>Race<input name="breed" value="${e(p.breed || "")}"></label><label>Date de naissance<input name="birth_date" type="date" value="${e(p.birth_date || "")}"></label>
+            <label>Poids actuel (kg)<input name="weight_kg" type="number" min="0" step="0.1" value="${e(p.weight_kg ?? "")}"></label><label>Photo<input name="photo" type="file" accept="image/*"></label>
           </div><div class="form-actions"><button type="submit">Enregistrer</button><button type="button" class="small-btn" data-close="profile-form">Annuler</button></div></form>
         </details>
-      </ha-card>\`;
+      </ha-card>`;
     const root = this.shadowRoot, show = id => { root.getElementById(id).hidden = false; };
     root.getElementById("add-care").onclick = () => show("health-form");
     root.getElementById("quick-care").onclick = () => show("health-form");
