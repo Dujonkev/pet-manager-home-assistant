@@ -54,7 +54,7 @@ Pet Manager garde un dossier séparé pour chaque animal : profil, poids, repas,
 
 ### Avec HACS
 
-Tant que le dépôt n'est pas dans la liste officielle HACS, ajoutez-le comme dépôt personnalisé :
+Tant que le dépôt n'est pas dans la liste officielle HACS, ajoutez-le comme dépôt personnalisé ([instructions HACS](https://hacs.dev/docs/faq/custom_repositories/)) :
 
 1. Ouvrez **HACS → Intégrations**.
 2. Ouvrez le menu **⋮**, choisissez **Dépôts personnalisés**.
