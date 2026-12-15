@@ -62,9 +62,13 @@ class PetEventTracker(TrackerEntity):
         stable_source = event.get("id") or f"{event.get('created_at')}_{event.get('type')}"
         stable = hashlib.sha256(stable_source.encode()).hexdigest()[:20]
         self._attr_unique_id = f"{pet_id}_event_{stable}"
-        label = "Pipi" if event.get("type") == "pee" else "Selles"
+        is_pee = event.get("type") == "pee"
+        label = "Pipi" if is_pee else "Selles"
         timestamp = event.get("created_at", "")[:16]
         self._attr_name = f"{pet_id.title()} — {label} ({timestamp})"
+        # Emoji affiché sur la carte : 💧 pour pipi, 💩 pour caca.
+        self._attr_entity_picture = f"/pet_manager/markers/{'pee' if is_pee else 'poop'}.svg"
+        self._attr_icon = "mdi:water" if is_pee else "mdi:emoticon-poop"
 
     @property
     def latitude(self):

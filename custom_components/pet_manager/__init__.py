@@ -3,7 +3,9 @@ from __future__ import annotations
 import base64
 import binascii
 import logging
+import math
 import uuid
+from datetime import date, timedelta
 from pathlib import Path
 
 import voluptuous as vol
@@ -14,22 +16,122 @@ from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.helpers.storage import Store
-from homeassistant.helpers.event import async_track_time_change
+from homeassistant.helpers.event import async_track_state_change_event, async_track_time_change
 from homeassistant.util import dt as dt_util
 
-from .const import DOMAIN, PLATFORMS, SIGNAL_UPDATE, STORAGE_VERSION, CONF_CARE_NOTIFY_SERVICE
+from .const import (
+    DOMAIN, PLATFORMS, SIGNAL_UPDATE, STORAGE_VERSION, CONF_CARE_NOTIFY_SERVICE,
+    CONF_TRACKER, CONF_WALK_LOCATION,
+)
 
 _LOGGER = logging.getLogger(__name__)
 
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 
+SERVICES = (
+    "log_weight", "log_meal", "log_water", "add_health_event", "complete_care",
+    "start_walk", "log_potty", "end_walk", "edit_event",
+    "delete_event", "update_profile", "delete_profile",
+)
+
+# Suivi de distance pendant une promenade
+TRACK_MIN_STEP_M = 10        # ignore les petits déplacements (bruit GPS)
+TRACK_MAX_ACCURACY_M = 50    # ignore les positions trop imprécises
+TRACK_MAX_POINTS = 2000      # pendant la promenade
+TRACK_ARCHIVE_POINTS = 300   # conservés une fois la promenade terminée
+
+
+def haversine_m(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
+    """Distance en mètres entre deux points GPS."""
+    radius = 6_371_000
+    phi1, phi2 = math.radians(lat1), math.radians(lat2)
+    dphi = math.radians(lat2 - lat1)
+    dlambda = math.radians(lon2 - lon1)
+    a = math.sin(dphi / 2) ** 2 + math.cos(phi1) * math.cos(phi2) * math.sin(dlambda / 2) ** 2
+    return 2 * radius * math.asin(math.sqrt(a))
+
+
+def add_track_point(walk: dict, lat: float, lon: float, accuracy: float | None = None) -> bool:
+    """Ajoute un point au tracé de la promenade et met à jour la distance."""
+    if accuracy is not None and accuracy > TRACK_MAX_ACCURACY_M:
+        return False
+    track = walk.setdefault("track", [])
+    if track:
+        step = haversine_m(track[-1][0], track[-1][1], lat, lon)
+        if step < TRACK_MIN_STEP_M:
+            return False
+        walk["distance_m"] = round(walk.get("distance_m", 0) + step, 1)
+    else:
+        walk.setdefault("distance_m", 0)
+    track.append([round(lat, 6), round(lon, 6)])
+    if len(track) > TRACK_MAX_POINTS:
+        del track[1:len(track) - TRACK_MAX_POINTS + 1]
+    return True
+
+
+def downsample_track(track: list, limit: int = TRACK_ARCHIVE_POINTS) -> list:
+    if len(track) <= limit:
+        return list(track)
+    step = (len(track) - 1) / (limit - 1)
+    return [track[round(i * step)] for i in range(limit)]
+
+
+async def _async_save(hass: HomeAssistant, pet: dict) -> None:
+    await pet["store"].async_save({
+        "records": pet["records"],
+        "active_walk": pet["active_walk"],
+    })
+    async_dispatcher_send(hass, f"{SIGNAL_UPDATE}_{pet['entry'].data['pet_id']}")
+
+
+def _location_entity(pet: dict) -> str | None:
+    options = pet["entry"].options
+    return options.get(CONF_WALK_LOCATION) or options.get(CONF_TRACKER)
+
+
+def _stop_walk_tracking(pet: dict) -> None:
+    if unsubscribe := pet.pop("track_unsub", None):
+        unsubscribe()
+
+
+def _start_walk_tracking(hass: HomeAssistant, pet: dict) -> None:
+    """Suit l'entité de localisation pendant la promenade pour calculer la distance."""
+    _stop_walk_tracking(pet)
+    entity_id = _location_entity(pet)
+    walk = pet.get("active_walk")
+    if not entity_id or not walk:
+        return
+
+    def _point_from_state(state) -> bool:
+        if state is None:
+            return False
+        lat, lon = state.attributes.get("latitude"), state.attributes.get("longitude")
+        if lat is None or lon is None:
+            return False
+        accuracy = state.attributes.get("gps_accuracy")
+        return add_track_point(
+            pet["active_walk"], float(lat), float(lon),
+            float(accuracy) if accuracy is not None else None,
+        )
+
+    _point_from_state(hass.states.get(entity_id))
+
+    async def _changed(event) -> None:
+        if pet.get("active_walk") and _point_from_state(event.data.get("new_state")):
+            await _async_save(hass, pet)
+
+    pet["track_unsub"] = async_track_state_change_event(hass, [entity_id], _changed)
+
 
 async def async_setup(hass: HomeAssistant, config: dict) -> bool:
     hass.data.setdefault(DOMAIN, {"pets": {}, "services_registered": False})
-    card_path = Path(__file__).parent / "www" / "pet-manager-card.js"
+    www = Path(__file__).parent / "www"
+    card_path = www / "pet-manager-card.js"
     if card_path.is_file() and hass.http is not None:
         await hass.http.async_register_static_paths([
-            StaticPathConfig("/pet_manager/pet-manager-card.js", str(card_path), False)
+            StaticPathConfig("/pet_manager/pet-manager-card.js", str(card_path), False),
+            # Icônes 💧 / 💩 affichées sur la carte pour chaque besoin géolocalisé.
+            StaticPathConfig("/pet_manager/markers", str(www / "markers"), True),
         ])
     return True
 
@@ -69,6 +171,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         "active_walk": saved.get("active_walk"),
     }
     data["pets"][pet_id] = pet
+    if pet["active_walk"]:
+        _start_walk_tracking(hass, pet)
 
     if not data["services_registered"]:
         _register_services(hass)
@@ -91,13 +195,11 @@ async def _async_update_listener(hass: HomeAssistant, entry: ConfigEntry) -> Non
 async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     unloaded = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
     if unloaded:
-        hass.data[DOMAIN]["pets"].pop(entry.data["pet_id"], None)
+        pet = hass.data[DOMAIN]["pets"].pop(entry.data["pet_id"], None)
+        if pet:
+            _stop_walk_tracking(pet)
         if not hass.data[DOMAIN]["pets"] and hass.data[DOMAIN]["services_registered"]:
-            for name in (
-                "log_weight", "log_meal", "log_water", "add_health_event",
-                "start_walk", "log_potty", "end_walk", "edit_event",
-                "delete_event", "update_profile", "delete_profile",
-            ):
+            for name in SERVICES:
                 hass.services.async_remove(DOMAIN, name)
             hass.data[DOMAIN]["services_registered"] = False
             if unsubscribe := hass.data[DOMAIN].pop("reminder_unsub", None):
@@ -108,13 +210,14 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
 async def _async_check_care_reminders(hass: HomeAssistant, now) -> None:
     """Create one persistent notification when a scheduled care event is due."""
-    from datetime import date
-
     for pet in list(hass.data[DOMAIN]["pets"].values()):
         changed = False
         for record in pet["records"]:
             due = record.get("due_date")
-            if record.get("type") != "health_event" or not due or record.get("reminder_sent"):
+            if (
+                record.get("type") != "health_event" or not due
+                or record.get("reminder_sent") or record.get("completed")
+            ):
                 continue
             try:
                 due_date = date.fromisoformat(str(due)[:10])
@@ -167,13 +270,15 @@ def _register_services(hass: HomeAssistant) -> None:
         return pet
 
     async def save(pet) -> None:
-        await pet["store"].async_save({
-            "records": pet["records"],
-            "active_walk": pet["active_walk"],
-        })
-        async_dispatcher_send(
-            hass, f"{SIGNAL_UPDATE}_{pet['entry'].data['pet_id']}"
-        )
+        await _async_save(hass, pet)
+
+    async def dismiss_reminder(pet, record) -> None:
+        if record.get("reminder_sent"):
+            await hass.services.async_call(
+                "persistent_notification", "dismiss",
+                {"notification_id": f"pet_manager_{pet['entry'].data['pet_id']}_{record['id']}"},
+                blocking=True,
+            )
 
     async def add_record(call: ServiceCall, kind: str, value_key: str | None = None):
         pet = get_pet(call)
@@ -186,7 +291,7 @@ def _register_services(hass: HomeAssistant) -> None:
         if value_key:
             record["value"] = call.data[value_key]
             record["unit"] = {"weight": "kg", "meal": "g", "water": "ml"}[kind]
-        for key in ("category", "title", "description", "due_date"):
+        for key in ("category", "title", "description", "due_date", "repeat_days"):
             if key in call.data:
                 record[key] = call.data[key]
         pet["records"].append(record)
@@ -203,17 +308,17 @@ def _register_services(hass: HomeAssistant) -> None:
             key in call.data and call.data[key] != record.get(key)
             for key in ("title", "due_date")
         )
-        if reminder_changed and record.get("reminder_sent"):
-            await hass.services.async_call(
-                "persistent_notification", "dismiss",
-                {"notification_id": f"pet_manager_{pet['entry'].data['pet_id']}_{record['id']}"},
-                blocking=True,
-            )
         if reminder_changed:
+            await dismiss_reminder(pet, record)
             record.pop("reminder_sent", None)
         for key in ("title", "description", "category", "due_date", "note", "value"):
             if key in call.data:
                 record[key] = call.data[key]
+        if "repeat_days" in call.data:
+            if call.data["repeat_days"]:
+                record["repeat_days"] = call.data["repeat_days"]
+            else:
+                record.pop("repeat_days", None)
         await save(pet)
         if record.get("type") == "health_event":
             await _async_check_care_reminders(hass, dt_util.now())
@@ -223,14 +328,45 @@ def _register_services(hass: HomeAssistant) -> None:
         record = next((r for r in pet["records"] if r.get("id") == call.data["event_id"]), None)
         if record is None:
             raise vol.Invalid("Événement introuvable.")
-        if record.get("type") == "health_event" and record.get("reminder_sent"):
-            await hass.services.async_call(
-                "persistent_notification", "dismiss",
-                {"notification_id": f"pet_manager_{pet['entry'].data['pet_id']}_{record['id']}"},
-                blocking=True,
-            )
+        if record.get("type") == "health_event":
+            await dismiss_reminder(pet, record)
         pet["records"].remove(record)
         await save(pet)
+
+    async def complete_care(call: ServiceCall):
+        """Marque un soin comme fait et planifie le suivant s'il est récurrent."""
+        pet = get_pet(call)
+        record = next((r for r in pet["records"] if r.get("id") == call.data["event_id"]), None)
+        if record is None or record.get("type") != "health_event":
+            raise vol.Invalid("Soin introuvable.")
+        if record.get("completed"):
+            raise vol.Invalid("Ce soin est déjà marqué comme fait.")
+        done = call.data.get("done_date")
+        try:
+            done_day = date.fromisoformat(str(done)[:10]) if done else dt_util.now().date()
+        except ValueError as err:
+            raise vol.Invalid("Date invalide.") from err
+        await dismiss_reminder(pet, record)
+        record["completed"] = True
+        record["completed_at"] = done_day.isoformat()
+        if call.data.get("note"):
+            record["note"] = call.data["note"]
+        repeat = record.get("repeat_days")
+        if repeat:
+            pet["records"].append({
+                "id": uuid.uuid4().hex,
+                "type": "health_event",
+                "created_at": dt_util.now().isoformat(),
+                "category": record.get("category", "other"),
+                "title": record.get("title", "Soin"),
+                "description": record.get("description", ""),
+                "due_date": (done_day + timedelta(days=int(repeat))).isoformat(),
+                "repeat_days": int(repeat),
+                "previous_id": record["id"],
+                "note": "",
+            })
+        await save(pet)
+        await _async_check_care_reminders(hass, dt_util.now())
 
     async def update_profile(call: ServiceCall):
         pet = get_pet(call)
@@ -272,6 +408,7 @@ def _register_services(hass: HomeAssistant) -> None:
         if photo == f"/local/pet_manager/{entry.data['pet_id']}.jpg":
             photo_path = Path(hass.config.path("www", "pet_manager", f"{entry.data['pet_id']}.jpg"))
             await hass.async_add_executor_job(lambda: photo_path.unlink(missing_ok=True))
+        _stop_walk_tracking(pet)
         await hass.config_entries.async_remove(entry.entry_id)
         await pet["store"].async_remove()
 
@@ -294,7 +431,10 @@ def _register_services(hass: HomeAssistant) -> None:
         pet["active_walk"] = {
             "started_at": dt_util.now().isoformat(),
             "events": [],
+            "distance_m": 0,
+            "track": [],
         }
+        _start_walk_tracking(hass, pet)
         await save(pet)
 
     async def log_potty(call: ServiceCall):
@@ -337,6 +477,11 @@ def _register_services(hass: HomeAssistant) -> None:
             **location,
         }
         pet["active_walk"]["events"].append(event)
+        if location:
+            add_track_point(
+                pet["active_walk"], location["latitude"], location["longitude"],
+                location.get("gps_accuracy"),
+            )
         await save(pet)
 
     async def end_walk(call: ServiceCall):
@@ -348,6 +493,7 @@ def _register_services(hass: HomeAssistant) -> None:
         started = dt_util.parse_datetime(walk["started_at"])
         duration = max(0, int((ended - started).total_seconds())) if started else 0
         events = walk["events"]
+        _stop_walk_tracking(pet)
         pet["records"].append({
             "id": uuid.uuid4().hex,
             "type": "walk",
@@ -356,6 +502,8 @@ def _register_services(hass: HomeAssistant) -> None:
             "duration_seconds": duration,
             "pee_count": sum(e["type"] == "pee" for e in events),
             "poop_count": sum(e["type"] == "poop" for e in events),
+            "distance_m": round(walk.get("distance_m", 0)),
+            "track": downsample_track(walk.get("track", [])),
             "events": events,
             "note": call.data.get("note", ""),
         })
@@ -384,7 +532,14 @@ def _register_services(hass: HomeAssistant) -> None:
             vol.Required("title"): cv.string,
             vol.Optional("description", default=""): cv.string,
             vol.Optional("due_date"): cv.string,
+            vol.Optional("repeat_days"): vol.All(vol.Coerce(int), vol.Range(min=1, max=3650)),
             vol.Optional("note", default=""): cv.string,
+        }),
+        "complete_care": vol.Schema({
+            vol.Required("pet_id"): cv.string,
+            vol.Required("event_id"): cv.string,
+            vol.Optional("done_date"): cv.string,
+            vol.Optional("note"): cv.string,
         }),
         "start_walk": vol.Schema({vol.Required("pet_id"): cv.string}),
         "log_potty": vol.Schema({
@@ -409,6 +564,7 @@ def _register_services(hass: HomeAssistant) -> None:
             vol.Optional("due_date"): cv.string,
             vol.Optional("note"): cv.string,
             vol.Optional("value"): vol.All(vol.Coerce(float), vol.Range(min=0)),
+            vol.Optional("repeat_days"): vol.All(vol.Coerce(int), vol.Range(min=0, max=3650)),
         }),
         "delete_event": vol.Schema({
             vol.Required("pet_id"): cv.string,
@@ -432,6 +588,7 @@ def _register_services(hass: HomeAssistant) -> None:
         "log_meal": log_meal,
         "log_water": log_water,
         "add_health_event": add_health_event,
+        "complete_care": complete_care,
         "start_walk": start_walk,
         "log_potty": log_potty,
         "end_walk": end_walk,

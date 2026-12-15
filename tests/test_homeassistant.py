@@ -215,3 +215,74 @@ async def test_diagnostics_hide_personal_content(hass):
     text = str(diag)
     assert "Croquettes secrètes" not in text
     assert "43.55" not in text
+
+
+def pet_state(hass, suffix):
+    entity_id = next(
+        eid for eid in hass.states.async_entity_ids("sensor")
+        if eid.endswith(suffix)
+    )
+    return hass.states.get(entity_id)
+
+
+@pytest.mark.asyncio
+async def test_walk_distance_is_tracked_and_archived(hass):
+    hass.states.async_set("device_tracker.phone", "not_home", {"latitude": 43.5500, "longitude": 6.9700, "gps_accuracy": 5})
+    await setup_pet(hass, {"walk_location": "device_tracker.phone"})
+    await hass.services.async_call(DOMAIN, "start_walk", {"pet_id": "django"}, blocking=True)
+    # ~111 m vers le nord, puis une position imprécise ignorée
+    hass.states.async_set("device_tracker.phone", "not_home", {"latitude": 43.5510, "longitude": 6.9700, "gps_accuracy": 5})
+    await hass.async_block_till_done()
+    hass.states.async_set("device_tracker.phone", "not_home", {"latitude": 43.5600, "longitude": 6.9700, "gps_accuracy": 500})
+    await hass.async_block_till_done()
+    await hass.services.async_call(DOMAIN, "end_walk", {"pet_id": "django"}, blocking=True)
+    walk = event_sensor(hass).attributes["records"][-1]
+    assert walk["type"] == "walk"
+    assert 100 < walk["distance_m"] < 125
+    assert "track" not in walk  # pas exposé dans l'état
+    distance = pet_state(hass, "distance_promenades_7_jours")
+    assert 0.1 < float(distance.state) < 0.125
+    weekly = pet_state(hass, "promenades_7_jours")
+    assert weekly.state == "1"
+
+
+@pytest.mark.asyncio
+async def test_last_potty_sensor_and_marker_picture(hass):
+    await setup_pet(hass)
+    await hass.services.async_call(DOMAIN, "start_walk", {"pet_id": "django"}, blocking=True)
+    await hass.services.async_call(
+        DOMAIN, "log_potty",
+        {"pet_id": "django", "potty_type": "poop", "latitude": 43.55, "longitude": 6.97},
+        blocking=True,
+    )
+    await hass.async_block_till_done()
+    last = pet_state(hass, "dernier_caca")
+    assert last.state not in ("unknown", "unavailable")
+    assert last.attributes["minutes_since"] == 0
+    assert pet_state(hass, "dernier_pipi").state == "unknown"
+    tracker = next(s for s in hass.states.async_all("device_tracker") if s.attributes.get("pet_id") == "django")
+    assert tracker.attributes["entity_picture"] == "/pet_manager/markers/poop.svg"
+
+
+@pytest.mark.asyncio
+async def test_recurring_care_is_rescheduled_when_completed(hass):
+    await setup_pet(hass)
+    await hass.services.async_call(
+        DOMAIN, "add_health_event",
+        {"pet_id": "django", "category": "deworming", "title": "Vermifuge", "due_date": "2030-01-01", "repeat_days": 90},
+        blocking=True,
+    )
+    care = event_sensor(hass).attributes["records"][-1]
+    assert pet_state(hass, "prochain_soin").state == "2030-01-01"
+    await hass.services.async_call(
+        DOMAIN, "complete_care",
+        {"pet_id": "django", "event_id": care["id"], "done_date": "2030-01-02"},
+        blocking=True,
+    )
+    records = event_sensor(hass).attributes["records"]
+    done = next(r for r in records if r["id"] == care["id"])
+    assert done["completed"] is True
+    following = records[-1]
+    assert following["due_date"] == "2030-04-02"
+    assert following["repeat_days"] == 90
+    assert pet_state(hass, "prochain_soin").state == "2030-04-02"

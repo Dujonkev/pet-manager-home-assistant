@@ -41,7 +41,10 @@ Pet Manager garde un dossier séparé pour chaque animal : profil, poids, repas,
 - Un journal de poids, repas, eau, soins, médicaments, vaccins et rendez-vous vétérinaires.
 - Une carte de gestion pour ajouter, modifier ou supprimer les profils et les événements.
 - Des rappels de soins sous forme de notification persistante Home Assistant et, si configuré, via un service `notify`.
-- Des promenades avec durée et événements pipi/caca.
+- Des promenades avec durée, distance parcourue et événements pipi/caca.
+- Des capteurs « Dernier pipi » / « Dernier caca », un bilan des promenades sur 7 jours et le prochain soin à faire, utilisables dans les automatisations.
+- Des soins récurrents (vermifuge, antiparasitaire, vaccin…) : un clic sur « Fait » planifie automatiquement le suivant.
+- Les besoins géolocalisés apparaissent sur la carte Home Assistant avec un 💧 (pipi) ou un 💩 (caca).
 - Des coordonnées GPS ponctuelles au moment d'un besoin, si le traceur sélectionné fournit latitude et longitude.
 - Des capteurs Home Assistant pour les profils, les journaux, les dernières valeurs et les promenades.
 - La possibilité d'associer des capteurs Tractive de batterie et d'activité à un profil.
@@ -122,7 +125,22 @@ Le dossier [`android/`](android/) contient une petite application Android pour s
 
 Le fichier [`dashboard-promenades-django.yaml`](dashboard-promenades-django.yaml) est un exemple Lovelace avec commandes de promenade et historique cartographique. Il nécessite la carte HACS auto-entities indiquée dans les prérequis.
 
-La localisation n'est pas suivie en continu. Lors de l'enregistrement d'un besoin pendant une promenade, Pet Manager lit les coordonnées disponibles à cet instant. Si aucune entité sélectionnée ne fournit de latitude et de longitude, l'événement est tout de même enregistré sans position.
+Lors de l'enregistrement d'un besoin pendant une promenade, Pet Manager lit les coordonnées disponibles à cet instant. Si aucune entité sélectionnée ne fournit de latitude et de longitude, l'événement est tout de même enregistré sans position.
+
+**Distance :** uniquement pendant une promenade active, Pet Manager suit l'entité de localisation choisie (« localisation de promenade », sinon le traceur) pour calculer la distance parcourue. Les positions imprécises (plus de 50 m) et les déplacements de moins de 10 m sont ignorés. Le suivi s'arrête dès la fin de la promenade; le tracé est conservé localement (300 points au plus) et n'est pas exposé dans les attributs des capteurs.
+
+Exemple d'automatisation avec le capteur « Dernier pipi » :
+
+```yaml
+triggers:
+  - trigger: template
+    value_template: >
+      {{ now() - states('sensor.django_dernier_pipi') | as_datetime > timedelta(hours=6) }}
+actions:
+  - action: notify.notify
+    data:
+      message: Django n'a pas fait pipi depuis plus de 6 h.
+```
 
 ## Appareils partagés
 
@@ -141,14 +159,15 @@ Les services sont disponibles sous le domaine `pet_manager`. `pet_id` est requis
 | `log_weight` | `weight_kg` requis; `note` facultatif |
 | `log_meal` | `amount_g` requis; `note` facultatif |
 | `log_water` | `amount_ml` requis; `note` facultatif |
-| `add_health_event` | `category` et `title` requis; `description`, `due_date`, `note` facultatifs |
+| `add_health_event` | `category` et `title` requis; `description`, `due_date`, `repeat_days` (soin récurrent), `note` facultatifs |
+| `complete_care` | `event_id` requis; marque le soin comme fait et planifie le suivant s'il est récurrent; `done_date`, `note` facultatifs |
 | `edit_event` | `event_id` requis; champs de l'événement à modifier |
 | `delete_event` | `event_id` requis |
 | `update_profile` | champs du profil à modifier |
 | `delete_profile` | supprime le profil, son journal et ses données photo locales |
 | `start_walk` | démarre une promenade |
 | `log_potty` | `potty_type` requis : `pee` ou `poop`; nécessite une promenade active |
-| `end_walk` | termine la promenade; `note` facultatif |
+| `end_walk` | termine la promenade et archive sa durée et sa distance; `note` facultatif |
 
 Exemple pour enregistrer le poids :
 

@@ -92,6 +92,34 @@ add_health_event:
     due_date:
       selector:
         date:
+    repeat_days:
+      description: Soin récurrent - le suivant est planifié automatiquement ce nombre de jours après avoir été marqué comme fait.
+      selector:
+        number:
+          min: 1
+          max: 3650
+          unit_of_measurement: jours
+    note:
+      selector:
+        text:
+          multiline: true
+
+complete_care:
+  name: Marquer un soin comme fait
+  description: Marque un soin comme effectué. S'il est récurrent, le prochain est planifié automatiquement.
+  fields:
+    pet_id:
+      required: true
+      selector:
+        text:
+    event_id:
+      required: true
+      selector:
+        text:
+    done_date:
+      description: Date à laquelle le soin a été fait (aujourd'hui par défaut).
+      selector:
+        date:
     note:
       selector:
         text:
@@ -108,7 +136,7 @@ start_walk:
 
 end_walk:
   name: Terminer une promenade
-  description: Termine la sortie et archive sa durée et les besoins enregistrés.
+  description: Termine la sortie et archive sa durée, sa distance et les besoins enregistrés.
   fields:
     pet_id:
       required: true
@@ -192,6 +220,13 @@ edit_event:
     due_date:
       selector:
         date:
+    repeat_days:
+      description: Récurrence du soin en jours (0 pour la retirer).
+      selector:
+        number:
+          min: 0
+          max: 3650
+          unit_of_measurement: jours
     note:
       selector:
         text:

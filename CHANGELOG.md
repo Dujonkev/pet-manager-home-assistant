@@ -1,5 +1,14 @@
 # Journal des versions
 
+## 0.6.0 — statistiques, distance et soins récurrents
+
+- **Carte :** les besoins géolocalisés s'affichent avec un 💧 (pipi) ou un 💩 (caca) au lieu des initiales.
+- **Nouveaux capteurs :** « Dernier pipi » et « Dernier caca » (horodatage, minutes écoulées, position), « Promenades (7 jours) » avec durée totale, moyenne, plus longue, distance et besoins en attributs, « Distance promenades (7 jours) » et « Prochain soin » (titre, jours restants, soins en retard).
+- **Distance des promenades :** pendant une promenade, l'entité de localisation est suivie pour calculer la distance parcourue (positions imprécises et micro-déplacements filtrés). Distance affichée en direct dans la carte et archivée avec la promenade.
+- **Soins récurrents :** champ « Répéter tous les (jours) » et nouveau service `complete_care`. Le bouton « ✓ Fait » de la carte marque le soin comme effectué, retire sa notification et planifie le suivant.
+- La carte affiche l'heure du dernier pipi et du dernier caca quand aucune promenade n'est en cours.
+- Le tracé GPS n'apparaît pas dans les attributs des capteurs et est masqué dans les diagnostics.
+
 ## 0.5.3 — carte Lovelace corrigée
 
 - La carte ne se redessine plus à chaque changement d'état dans Home Assistant (plusieurs fois par seconde) : seuls les blocs concernés sont mis à jour, et uniquement quand une entité de l'animal change. Les formulaires ouverts, les valeurs saisies, la recherche et les sections dépliées ne sont plus perdus.

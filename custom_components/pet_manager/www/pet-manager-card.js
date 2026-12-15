@@ -5,7 +5,7 @@
  * et uniquement si l'une des entités de l'animal a changé. Les formulaires
  * ouverts, la recherche et les sections dépliées sont ainsi conservés.
  */
-const PM_VERSION = "0.5.3";
+const PM_VERSION = "0.6.0";
 
 const TYPE_LABELS = {weight:"Poids", meal:"Repas", water:"Eau", health_event:"Soin", walk:"Promenade", pee:"Pipi", poop:"Caca"};
 const TYPE_ICONS = {weight:"⚖️", meal:"🍽️", water:"💧", health_event:"🩺", walk:"🐾", pee:"💦", poop:"💩"};
@@ -67,6 +67,20 @@ class PetManagerCard extends HTMLElement {
   dateTime(value) {
     return this.date(value, {day:"2-digit", month:"short", year:"numeric", hour:"2-digit", minute:"2-digit"});
   }
+  distance(meters) {
+    const m = Number(meters) || 0;
+    return m >= 1000 ? `${(m / 1000).toLocaleString("fr-FR", {maximumFractionDigits: 2})} km` : `${Math.round(m)} m`;
+  }
+
+  ago(value) {
+    const d = this.parseDate(value);
+    if (!d) return "—";
+    const min = Math.max(0, Math.floor((Date.now() - d.getTime()) / 60000));
+    if (min < 60) return `il y a ${min} min`;
+    const h = Math.floor(min / 60);
+    return h < 48 ? `il y a ${h} h ${String(min % 60).padStart(2, "0")}` : `il y a ${Math.floor(h / 24)} j`;
+  }
+
   duration(seconds) {
     const s = Math.max(0, Math.round(Number(seconds) || 0));
     if (s < 60) return s ? `${s} s` : "< 1 min";
@@ -141,6 +155,7 @@ class PetManagerCard extends HTMLElement {
       pee: events.filter(x => x.type === "pee").length,
       poop: events.filter(x => x.type === "poop").length,
       gps: events.filter(x => x.latitude != null).length,
+      distance: Number(a.distance_m) || 0,
     };
   }
 
@@ -184,6 +199,10 @@ class PetManagerCard extends HTMLElement {
         .care-row{display:flex;justify-content:space-between;gap:8px;padding:7px 0;font-size:13px}
         .care-row+.care-row{border-top:1px solid var(--divider-color)}
         .care-row b{white-space:nowrap}
+        .care-row.late span:first-child{color:var(--error-color,#db4437)}
+        .care-side{display:flex;align-items:center;gap:8px}
+        .care-side .small-btn{padding:3px 8px;font-size:11px}
+        .walk-last{font-size:12px;margin:-4px 0 10px 17px}
         .empty-care{font-size:13px;color:var(--success-color,var(--primary-text-color))}
         .actions{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
         .action{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;min-height:68px;border:1px solid var(--divider-color);border-radius:13px;background:var(--secondary-background-color);font-weight:600;font-size:12px}
@@ -278,6 +297,7 @@ class PetManagerCard extends HTMLElement {
               <label>Catégorie<select name="category">${categories.map(([v, l]) => `<option value="${v}">${l}</option>`).join("")}</select></label>
               <label>Intitulé<input name="title" required autocomplete="off"></label>
               <label>Échéance<input name="due_date" type="date"></label>
+              <label>Répéter tous les (jours)<input name="repeat_days" type="number" inputmode="numeric" min="1" max="3650" step="1" placeholder="Ex. 90"></label>
               <label class="full">Détails<textarea name="description"></textarea></label>
             </div>
             <div class="form-actions"><button type="submit" class="submit">Enregistrer le soin</button><button type="button" class="small-btn" data-action="close" data-target="health-form">Annuler</button></div>
@@ -302,6 +322,7 @@ class PetManagerCard extends HTMLElement {
               <label>Intitulé<input name="title" autocomplete="off"></label>
               <label id="edit-value-label"><span id="edit-value-unit">Valeur</span><input name="value" type="number" inputmode="decimal" min="0" step="any"></label>
               <label id="edit-due-label">Échéance<input name="due_date" type="date"></label>
+              <label id="edit-repeat-label">Répéter tous les (jours)<input name="repeat_days" type="number" inputmode="numeric" min="0" max="3650" step="1"></label>
               <label class="full">Note<textarea name="note"></textarea></label>
             </div>
             <div class="form-actions"><button type="submit" class="submit">Enregistrer</button><button type="button" class="small-btn" data-action="close" data-target="edit-form">Annuler</button></div>
@@ -375,13 +396,15 @@ class PetManagerCard extends HTMLElement {
       stat(records.filter(r => r.type === "walk" && isToday(r)).length, "Promenades aujourd'hui") +
       stat(care.length, "Soins à suivre");
 
-    // Soins
-    this.$("care").innerHTML = overdue.length
-      ? `<div class="alert"><b>⚠ ${overdue.length} soin(s) en retard</b>${overdue.slice(0, 3).map(r => `<small>${e(r.title || "Soin")} · ${e(this.date(r.due_date))}</small>`).join("")}</div>` +
-        upcoming.slice(0, 3).map(r => `<div class="care-row"><span>🩺 ${e(r.title || "Soin")}</span><b>${e(this.date(r.due_date))}</b></div>`).join("")
-      : upcoming.length
-        ? upcoming.slice(0, 3).map(r => `<div class="care-row"><span>🩺 ${e(r.title || "Soin")}</span><b>${e(this.date(r.due_date))}</b></div>`).join("")
-        : `<div class="empty-care">✓ Aucun rappel de soin à venir</div>`;
+    // Soins (bouton « Fait » : planifie le suivant si le soin est récurrent)
+    const careRow = (r, late) => `<div class="care-row${late ? " late" : ""}"><span>${late ? "⚠" : "🩺"} ${e(r.title || "Soin")}` +
+      `${r.repeat_days ? ` <small class="muted" title="Tous les ${e(r.repeat_days)} jours">🔁 ${e(r.repeat_days)} j</small>` : ""}</span>` +
+      `<span class="care-side"><b>${e(this.date(r.due_date))}</b><button class="small-btn" data-action="care-done" data-id="${e(r.id)}" title="Marquer comme fait">✓ Fait</button></span></div>`;
+    this.$("care").innerHTML = (overdue.length || upcoming.length)
+      ? (overdue.length ? `<div class="alert"><b>⚠ ${overdue.length} soin(s) en retard</b></div>` : "") +
+        overdue.slice(0, 3).map(r => careRow(r, true)).join("") +
+        upcoming.slice(0, 3).map(r => careRow(r, false)).join("")
+      : `<div class="empty-care">✓ Aucun rappel de soin à venir</div>`;
 
     // Promenade
     this._renderWalk();
@@ -409,7 +432,16 @@ class PetManagerCard extends HTMLElement {
       const start = this.parseDate(w.startedAt);
       const elapsed = start ? (Date.now() - start.getTime()) / 1000 : 0;
       detail = `<small>Depuis ${start ? start.toLocaleTimeString("fr-FR", {hour:"2-digit", minute:"2-digit"}) : "—"} · ` +
-        `<span id="walk-elapsed">${this.duration(elapsed)}</span> · 💦 ${w.pee} · 💩 ${w.poop}${w.gps ? ` · 📍 ${w.gps}` : ""}</small>`;
+        `<span id="walk-elapsed">${this.duration(elapsed)}</span>${w.distance ? ` · 📏 ${this.distance(w.distance)}` : ""} · 💦 ${w.pee} · 💩 ${w.poop}${w.gps ? ` · 📍 ${w.gps}` : ""}</small>`;
+    } else {
+      const last = kind => {
+        const all = [];
+        (this._records || []).forEach(r => { if (r.type === "walk") (r.events || []).forEach(x => all.push(x)); });
+        const found = all.filter(x => x.type === kind && x.created_at)
+          .sort((a, b) => (this.parseDate(b.created_at) || 0) - (this.parseDate(a.created_at) || 0))[0];
+        return found ? this.ago(found.created_at) : "—";
+      };
+      detail = `<small>Dernier pipi ${last("pee")} · dernier caca ${last("poop")}</small>`;
     }
     this.$("walk-status").innerHTML = `<span class="status-dot ${w.active ? "active" : ""}"></span>${w.active ? "Promenade en cours" : "Aucune promenade active"}${detail}`;
     if (!this._pending) {
@@ -430,6 +462,7 @@ class PetManagerCard extends HTMLElement {
     const e = this.esc.bind(this);
     if (r.type === "walk") {
       const parts = [this.duration(r.duration_seconds)];
+      if (r.distance_m) parts.push(`📏 ${this.distance(r.distance_m)}`);
       if (r.pee_count) parts.push(`💦 ${r.pee_count}`);
       if (r.poop_count) parts.push(`💩 ${r.poop_count}`);
       return `<strong>${e(parts.join(" · "))}</strong>`;
@@ -502,7 +535,9 @@ class PetManagerCard extends HTMLElement {
     this.$("edit-value-unit").textContent = `Valeur${record.unit ? " (" + record.unit + ")" : ""}`;
     const isCare = record.type === "health_event";
     this.$("edit-due-label").hidden = !isCare;
+    this.$("edit-repeat-label").hidden = !isCare;
     el.due_date.value = isCare ? String(record.due_date || "").slice(0, 10) : "";
+    el.repeat_days.value = isCare && record.repeat_days ? record.repeat_days : "";
     this._show("edit-form");
     el.title.focus();
   }
@@ -555,6 +590,9 @@ class PetManagerCard extends HTMLElement {
       case "walk-end":
         if (confirm("Terminer cette promenade ?")) await this._walkCall(btn, "end_walk", {}, "Impossible de terminer", "Promenade terminée");
         break;
+      case "care-done":
+        await this.run(btn, () => this.call("complete_care", {event_id: btn.dataset.id}), "Impossible de valider le soin", "Soin marqué comme fait");
+        break;
       case "edit": {
         const r = (this._records || []).find(x => x.id === btn.dataset.id);
         if (r) this._openEdit(r);
@@ -582,6 +620,8 @@ class PetManagerCard extends HTMLElement {
     } else if (f.id === "health-form") {
       const data = {category: d.get("category"), title: String(d.get("title")).trim(), description: d.get("description") || ""};
       if (d.get("due_date")) data.due_date = d.get("due_date");
+      const repeat = Number(d.get("repeat_days"));
+      if (d.get("repeat_days") !== "" && Number.isInteger(repeat) && repeat > 0) data.repeat_days = repeat;
       ok = await this.run(submit, () => this.call("add_health_event", data), "Impossible d'enregistrer le soin", "Soin enregistré");
     } else if (f.id === "edit-form") {
       const data = {event_id: d.get("event_id"), title: String(d.get("title")).trim(), note: d.get("note") || ""};
@@ -591,6 +631,11 @@ class PetManagerCard extends HTMLElement {
         data.value = v;
       }
       if (!this.$("edit-due-label").hidden && d.get("due_date")) data.due_date = d.get("due_date");
+      if (!this.$("edit-repeat-label").hidden) {
+        const repeat = d.get("repeat_days") === "" ? 0 : Number(d.get("repeat_days"));
+        if (!Number.isInteger(repeat) || repeat < 0) { this.toast("Récurrence invalide."); return; }
+        data.repeat_days = repeat;
+      }
       ok = await this.run(submit, () => this.call("edit_event", data), "Modification impossible", "Événement modifié");
     } else if (f.id === "profile-form") {
       ok = await this.run(submit, async () => {

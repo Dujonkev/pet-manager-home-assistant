@@ -18,6 +18,7 @@ TO_REDACT = {
     "note",
     "description",
     "title",
+    "track",
 }
 
 
