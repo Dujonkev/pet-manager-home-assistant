@@ -11,7 +11,7 @@
 
 <p align="center">
   <a href="https://github.com/Dujonkev/pet-manager-home-assistant/releases/latest"><img src="https://img.shields.io/github/v/release/Dujonkev/pet-manager-home-assistant?label=version" alt="Dernière version"></a>
-  <a href="https://github.com/hacs/integration"><img src="https://img.shields.io/badge/HACS-dépôt%20personnalisé-41BDF5.svg" alt="Dépôt personnalisé HACS"></a>
+  <img src="https://img.shields.io/badge/Marketplace-ajout%20par%20lien-41BDF5.svg" alt="Marketplace : ajout par lien">
   <img src="https://img.shields.io/badge/Home%20Assistant-2025.1%2B-blue.svg" alt="Home Assistant 2025.1 ou ultérieur">
   <a href="https://github.com/Dujonkev/pet-manager-home-assistant/actions/workflows/validate.yml"><img src="https://github.com/Dujonkev/pet-manager-home-assistant/actions/workflows/validate.yml/badge.svg?branch=main" alt="Validation GitHub Actions"></a>
   <img src="https://img.shields.io/badge/langue-fran%C3%A7ais-blue" alt="Interface en français">
@@ -43,9 +43,7 @@ Pet Manager tient un dossier séparé pour chaque animal (chien, chat ou autre) 
 
 ## Démarrage rapide
 
-1. **Installer** : cliquez sur le bouton ci-dessous, installez **Pet Manager** puis redémarrez Home Assistant.
-
-   [![Ouvrir dans HACS](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=Dujonkev&repository=pet-manager-home-assistant&category=integration)
+1. **Installer** : **Paramètres → Marketplace → Ajouter grâce à un lien** → collez `https://github.com/Dujonkev/pet-manager-home-assistant` → **Ajouter**, installez **Pet Manager** puis redémarrez Home Assistant.
 
 2. **Ajouter un animal** : **Paramètres → Appareils et services → Ajouter une intégration → Pet Manager**. Recommencez pour chaque animal.
 
@@ -73,15 +71,15 @@ C'est tout. Les sections suivantes détaillent chaque étape et les options.
 
 ## Installation
 
-### Avec HACS (recommandé)
+### Avec le Marketplace (recommandé)
 
-Prérequis : Home Assistant **2025.1 ou ultérieur** et [HACS](https://hacs.xyz/).
+Prérequis : Home Assistant **2025.1 ou ultérieur**.
 
-1. Ouvrez **HACS**, puis le menu **⋮ → Dépôts personnalisés**.
-2. Ajoutez `Dujonkev/pet-manager-home-assistant` avec la catégorie **Intégration** ([aide HACS](https://hacs.xyz/docs/faq/custom_repositories/)).
-3. Recherchez **Pet Manager**, installez-le, puis redémarrez Home Assistant.
+1. Ouvrez **Paramètres → Marketplace**, puis **Ajouter grâce à un lien**.
+2. Collez `https://github.com/Dujonkev/pet-manager-home-assistant`, puis **Ajouter**.
+3. Installez **Pet Manager**, puis redémarrez Home Assistant.
 
-HACS installe la dernière [release publiée](https://github.com/Dujonkev/pet-manager-home-assistant/releases) et vous propose les mises à jour suivantes.
+Le Marketplace installe la dernière [release publiée](https://github.com/Dujonkev/pet-manager-home-assistant/releases) et vous propose les mises à jour suivantes.
 
 ### Installation manuelle
 
