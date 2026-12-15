@@ -94,14 +94,13 @@ class PetManagerOptionsFlow(config_entries.OptionsFlow):
             option_key(CONF_TRACKER_BATTERY): sensors,
             option_key(CONF_TRACKER_ACTIVITY): sensors,
         }
-        if self.config_entry.data.get("pet_id") == "django":
-            schema_fields.update({
-                vol.Optional(CONF_SHARED_FEEDER_REMAINING, default=current.get(CONF_SHARED_FEEDER_REMAINING, "sensor.s30d_food_remaining")): sensors,
-                vol.Optional(CONF_SHARED_FEEDER_BATTERY, default=current.get(CONF_SHARED_FEEDER_BATTERY, "sensor.s30d_battery")): sensors,
-                vol.Optional(CONF_SHARED_FEEDER_PORTIONS, default=current.get(CONF_SHARED_FEEDER_PORTIONS, "number.s30d_manual_feed_portions")): numbers,
-                vol.Optional(CONF_SHARED_FOUNTAIN_LEVEL, default=current.get(CONF_SHARED_FOUNTAIN_LEVEL, "sensor.fontaine_a_eaux_niveau_d_eau")): sensors,
-                vol.Optional(CONF_SHARED_FOUNTAIN_LEAK, default=current.get(CONF_SHARED_FOUNTAIN_LEAK, "binary_sensor.fuite_gamelle_water_leak")): binary_sensors,
-                option_key(CONF_SHARED_FEEDER_BOWL_1): sensors,
-                option_key(CONF_SHARED_FEEDER_BOWL_2): sensors,
-            })
+        schema_fields.update({
+            option_key(CONF_SHARED_FEEDER_REMAINING): sensors,
+            option_key(CONF_SHARED_FEEDER_BATTERY): sensors,
+            option_key(CONF_SHARED_FEEDER_PORTIONS): numbers,
+            option_key(CONF_SHARED_FOUNTAIN_LEVEL): sensors,
+            option_key(CONF_SHARED_FOUNTAIN_LEAK): binary_sensors,
+            option_key(CONF_SHARED_FEEDER_BOWL_1): sensors,
+            option_key(CONF_SHARED_FEEDER_BOWL_2): sensors,
+        })
         return self.async_show_form(step_id="init", data_schema=vol.Schema(schema_fields))
