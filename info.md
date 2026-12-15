@@ -1,9 +1,14 @@
 # Pet Manager
 
-Pet Manager ajoute à Home Assistant un carnet local pour suivre le poids, les repas, l'eau, les événements de santé et les promenades de chaque animal.
+Le carnet de santé et de vie de vos animaux, directement dans Home Assistant.
 
-Les données sont conservées dans Home Assistant et organisées par profil. L'intégration fournit des capteurs et des services pour enregistrer les événements et suivre les promenades. Une carte d'exemple YAML est disponible dans le dépôt.
+- 🐾 Un profil par animal : poids, repas, eau, soins, vaccins, vétérinaire.
+- 🩺 Rappels de soins (notification persistante et téléphone) et **soins récurrents** avec un bouton « ✓ Fait ».
+- 🐕 Promenades avec durée, **distance parcourue** et pipi/caca géolocalisés.
+- 🗺️ Besoins affichés sur la carte avec un 💧 ou un 💩.
+- 📊 Capteurs « Dernier pipi », « Dernier caca », bilan sur 7 jours et prochain soin pour vos automatisations.
+- 🃏 Carte Lovelace complète et 📱 application Android.
 
-Prérequis : Home Assistant 2025.1 ou ultérieur. Pour afficher les marqueurs historiques de l'exemple de promenade, installez aussi la carte HACS [auto-entities](https://github.com/thomasloven/lovelace-auto-entities).
+Toutes les données restent locales. Prérequis : Home Assistant 2025.1 ou ultérieur.
 
-Consultez le [README en français](https://github.com/Dujonkev/pet-manager-home-assistant#readme) pour l'installation, la configuration, les services disponibles et les limites connues.
+Consultez le [README](https://github.com/Dujonkev/pet-manager-home-assistant#readme) pour l'installation, la configuration, les exemples d'automatisations et le dépannage.
