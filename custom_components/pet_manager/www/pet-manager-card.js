@@ -5,7 +5,7 @@
  * et uniquement si l'une des entités de l'animal a changé. Les formulaires
  * ouverts, la recherche et les sections dépliées sont ainsi conservés.
  */
-const PM_VERSION = "0.6.0";
+const PM_VERSION = "0.6.1";
 
 const TYPE_LABELS = {weight:"Poids", meal:"Repas", water:"Eau", health_event:"Soin", walk:"Promenade", pee:"Pipi", poop:"Caca"};
 const TYPE_ICONS = {weight:"⚖️", meal:"🍽️", water:"💧", health_event:"🩺", walk:"🐾", pee:"💦", poop:"💩"};

@@ -11,7 +11,7 @@ from pathlib import Path
 import voluptuous as vol
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.components.http import StaticPathConfig
-from homeassistant.core import HomeAssistant, ServiceCall
+from homeassistant.core import HomeAssistant, ServiceCall, callback
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.dispatcher import async_dispatcher_send
@@ -177,9 +177,12 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     if not data["services_registered"]:
         _register_services(hass)
         data["services_registered"] = True
+        @callback
+        def _daily_reminders(now) -> None:
+            hass.async_create_task(_async_check_care_reminders(hass, now))
+
         data["reminder_unsub"] = async_track_time_change(
-            hass, lambda now: hass.async_create_task(_async_check_care_reminders(hass, now)),
-            hour=8, minute=0, second=0
+            hass, _daily_reminders, hour=8, minute=0, second=0
         )
     hass.async_create_task(_async_check_care_reminders(hass, dt_util.now()))
 

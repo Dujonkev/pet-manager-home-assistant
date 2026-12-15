@@ -1,5 +1,10 @@
 # Journal des versions
 
+## 0.6.1 — correctif
+
+- Correction d'une erreur « async_write_ha_state from a thread other than the event loop » toutes les 5 minutes, introduite en 0.6.0 par le rafraîchissement des capteurs « Dernier pipi / caca », « Promenades (7 jours) », distance et « Prochain soin ».
+- Le contrôle quotidien des rappels de soins de 08:00 s'exécute lui aussi dans la boucle d'événements.
+
 ## 0.6.0 — statistiques, distance et soins récurrents
 
 - **Carte :** les besoins géolocalisés s'affichent avec un 💧 (pipi) ou un 💩 (caca) au lieu des initiales.

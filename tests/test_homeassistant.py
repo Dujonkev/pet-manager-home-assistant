@@ -286,3 +286,17 @@ async def test_recurring_care_is_rescheduled_when_completed(hass):
     assert following["due_date"] == "2030-04-02"
     assert following["repeat_days"] == 90
     assert pet_state(hass, "prochain_soin").state == "2030-04-02"
+
+
+@pytest.mark.asyncio
+async def test_periodic_refresh_and_daily_reminder_run_in_event_loop(hass):
+    """Les rafraîchissements programmés ne doivent pas lever d'erreur de thread."""
+    from pytest_homeassistant_custom_component.common import async_fire_time_changed
+
+    await setup_pet(hass)
+    now = dt_util.now()
+    async_fire_time_changed(hass, now + timedelta(minutes=6))
+    await hass.async_block_till_done()
+    async_fire_time_changed(hass, now.replace(hour=8, minute=0, second=0) + timedelta(days=1))
+    await hass.async_block_till_done()
+    assert pet_state(hass, "promenades_7_jours").state == "0"
