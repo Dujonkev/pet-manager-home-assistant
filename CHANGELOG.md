@@ -1,5 +1,32 @@
 # Journal des versions
 
+## 0.5.3 — carte Lovelace corrigée
+
+- La carte ne se redessine plus à chaque changement d'état dans Home Assistant (plusieurs fois par seconde) : seuls les blocs concernés sont mis à jour, et uniquement quand une entité de l'animal change. Les formulaires ouverts, les valeurs saisies, la recherche et les sections dépliées ne sont plus perdus.
+- Correction de l'état de la promenade : la carte ne trouvait pas le capteur « Promenade en cours » (identifiant sans le nom de l'animal) et affichait toujours « À l'arrêt ». Le capteur expose maintenant `pet_id` et `walk_active`.
+- Promenade en cours : heure de départ, durée mise à jour en direct, nombre de pipis, cacas et points GPS.
+- Les boutons de promenade sont réellement grisés quand ils sont inutilisables et bloqués pendant l'envoi pour éviter les doubles clics.
+- Modification d'un événement dans un formulaire intégré à la carte, au lieu d'une suite de fenêtres `prompt()` (bloquées dans certaines versions de l'application mobile).
+- Messages de réussite et d'erreur affichés en bas de l'écran Home Assistant au lieu de fenêtres `alert()`.
+- Les promenades du journal affichent la durée et le nombre de besoins ; une promenade de moins d'une minute n'affiche plus « 0 min ».
+- Journal paginé (30 entrées, bouton « Afficher plus ») et recherche qui filtre aussi les entrées non affichées.
+- Les échéances de soins sont interprétées en heure locale.
+- Avertissement visible si aucun animal ne correspond au `pet_id` configuré.
+- Prise en charge de la disposition en sections (`getGridOptions`) et option `walk_entity` pour forcer le capteur de promenade.
+
+### Intégration
+
+- Toutes les entités d'un animal sont regroupées sous un appareil à son nom. Les identifiants d'entités existants ne changent pas; les nouvelles installations obtiennent des noms comme `sensor.django_promenade_en_cours`.
+- Le distributeur et la fontaine partagés peuvent être configurés pour chaque animal, et plus seulement pour Django. Aucune entité personnelle n'est plus proposée par défaut. Les entités déjà configurées sont conservées.
+- Traduction anglaise et `strings.json` ajoutés; `integration_type` et la dépendance `http` déclarés dans le manifest.
+- Icônes de marque redimensionnées (256 et 512 px au lieu d'une image de 6,8 Mo) et logo du README allégé.
+
+### Dépôt
+
+- Licence MIT.
+- Contrôles automatiques hassfest, HACS et Ruff, en plus des tests existants.
+- Publication automatique d'une release GitHub à chaque tag `vX.Y.Z`.
+
 ## 0.5.2 — fiabilisation
 
 - Déclenchement immédiat des rappels lors de l'ajout ou de la modification d'un soin arrivé à échéance.

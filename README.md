@@ -12,14 +12,14 @@
   <a href="https://github.com/hacs/integration"><img src="https://img.shields.io/badge/HACS-dépôt%20personnalisé-41BDF5.svg" alt="Dépôt personnalisé HACS"></a>
   <img src="https://img.shields.io/badge/Home%20Assistant-2025.1%2B-blue.svg" alt="Home Assistant 2025.1 ou ultérieur">
   <a href="https://github.com/Dujonkev/pet-manager-home-assistant/actions/workflows/validate.yml"><img src="https://github.com/Dujonkev/pet-manager-home-assistant/actions/workflows/validate.yml/badge.svg?branch=main" alt="Validation GitHub Actions"></a>
-  <img src="https://img.shields.io/badge/version-0.5.2-blue" alt="Version 0.5.2 publiée">
+  <img src="https://img.shields.io/badge/version-0.5.3-blue" alt="Version 0.5.3 publiée">
   <img src="https://img.shields.io/badge/langue-fran%C3%A7ais-blue" alt="Interface en français">
 </p>
 
 Pet Manager garde un dossier séparé pour chaque animal : profil, poids, repas, eau, soins, rappels et promenades. L'intégration fournit aussi une carte Lovelace pour consulter et modifier ces informations depuis Home Assistant.
 
 > [!NOTE]
-> La version 0.5.2 est publiée sur la branche `main`. Les contrôles automatisés ne remplacent pas la vérification sur une instance Home Assistant de test. Faites une sauvegarde avant toute mise à jour.
+> La version 0.5.3 est publiée sur la branche `main`. Les contrôles automatisés ne remplacent pas la vérification sur une instance Home Assistant de test. Faites une sauvegarde avant toute mise à jour.
 
 ## Sommaire
 
@@ -29,7 +29,7 @@ Pet Manager garde un dossier séparé pour chaque animal : profil, poids, repas,
 - [Première configuration](#première-configuration)
 - [Carte Lovelace](#carte-lovelace)
 - [Promenades et localisation](#promenades-et-localisation)
-- [Capteurs partagés de Django](#capteurs-partagés-de-django)
+- [Appareils partagés](#appareils-partagés)
 - [Services Home Assistant](#services-home-assistant)
 - [Données et confidentialité](#données-et-confidentialité)
 - [Vérifications et limites](#vérifications-et-limites)
@@ -84,7 +84,7 @@ Après l'installation :
 
 L'identifiant interne `pet_id` est créé à partir du nom : minuscules, accents retirés et espaces remplacés par des traits de soulignement (par exemple, **Django** devient `django`). Utilisez cet identifiant dans les cartes et les appels de service.
 
-Pour Django, le profil expose des options facultatives pour le traceur Tractive, la batterie et l'activité. L'entité de localisation choisie dans l'option « localisation de promenade » est consultée en premier; le traceur général sert de repli. Vérifiez les noms réels dans **Outils de développement → États** avant de les choisir.
+Chaque profil expose des options facultatives pour un traceur GPS (par exemple Tractive), sa batterie et son activité. L'entité de localisation choisie dans l'option « localisation de promenade » est consultée en premier; le traceur général sert de repli. Vérifiez les noms réels dans **Outils de développement → États** avant de les choisir.
 
 ## Carte Lovelace
 
@@ -108,6 +108,8 @@ type: custom:pet-manager-card
 pet_id: django
 ```
 
+Options facultatives : `profile_entity`, `events_entity`, `walk_entity` (capteur « Promenade en cours ») et `shared_entities` (liste d'entités), si la détection automatique ne convient pas.
+
 Remplacez `django` par le `pet_id` voulu pour les autres animaux. La carte retrouve automatiquement le profil et le journal à partir de l'attribut `pet_id` des capteurs, sans dépendre de leurs identifiants générés par Home Assistant.
 
 La carte permet de modifier le profil, de saisir le poids, les repas et l'eau, et de gérer les soins et autres événements. La suppression d'un profil efface aussi son journal; l'interface demande confirmation.
@@ -118,11 +120,11 @@ Le fichier [`dashboard-promenades-django.yaml`](dashboard-promenades-django.yaml
 
 La localisation n'est pas suivie en continu. Lors de l'enregistrement d'un besoin pendant une promenade, Pet Manager lit les coordonnées disponibles à cet instant. Si aucune entité sélectionnée ne fournit de latitude et de longitude, l'événement est tout de même enregistré sans position.
 
-## Capteurs partagés de Django
+## Appareils partagés
 
-Pour le profil `django`, les options permettent d'associer les mesures partagées du distributeur HGSmart S30D et de la fontaine Tuya : nourriture restante, batterie, portions réglées, niveau d'eau et détection de fuite. Deux capteurs de bol peuvent aussi être sélectionnés; leur rôle doit être vérifié sur l'installation avant de les interpréter.
+Pour chaque animal, les options permettent d'associer les mesures d'un distributeur de croquettes et d'une fontaine (par exemple un HGSmart S30D et une fontaine Tuya) : nourriture restante, batterie, portions réglées, niveau d'eau et détection de fuite. Deux capteurs de bol peuvent aussi être sélectionnés; leur rôle doit être vérifié sur l'installation avant de les interpréter.
 
-Ces mesures sont exposées comme capteurs Pet Manager et apparaissent dans la carte Django lorsqu'elles sont configurées. Vérifiez chaque entité proposée dans **Outils de développement → États**.
+Ces mesures sont exposées comme capteurs Pet Manager et apparaissent dans la carte de l'animal lorsqu'elles sont configurées. Vérifiez chaque entité proposée dans **Outils de développement → États**.
 
 Les mesures d'un compteur partagé ne permettent pas de déterminer quel animal a mangé ou bu. Pet Manager n'attribue donc pas automatiquement une portion ou une quantité d'eau à un animal. Saisissez les consommations manuellement dans le journal individuel.
 
@@ -182,3 +184,6 @@ Pour signaler un problème, ouvrez une [issue](https://github.com/Dujonkev/pet-m
 
 Les étapes de développement et les vérifications à lancer sont décrites dans [`CONTRIBUTING.md`](CONTRIBUTING.md).
 
+## Licence
+
+Pet Manager est distribué sous licence [MIT](LICENSE).

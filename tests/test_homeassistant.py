@@ -123,3 +123,52 @@ async def test_due_care_reminder_creates_persistent_and_mobile_notification(hass
     assert reminded["reminder_sent"] is True
     notify.assert_awaited_once()
     assert notify.await_args.args[0].data["title"].startswith("Pet Manager")
+
+
+@pytest.mark.asyncio
+async def test_walk_sensor_exposes_pet_id_for_card(hass):
+    await setup_pet(hass)
+    def walk_sensor():
+        return next(
+            state for state in hass.states.async_all("sensor")
+            if state.attributes.get("pet_id") == "django" and "walk_active" in state.attributes
+        )
+    assert walk_sensor().attributes["walk_active"] is False
+    await hass.services.async_call(DOMAIN, "start_walk", {"pet_id": "django"}, blocking=True)
+    await hass.async_block_till_done()
+    state = walk_sensor()
+    assert state.attributes["walk_active"] is True
+    assert state.attributes["started_at"]
+    assert state.attributes["events"] == []
+
+
+@pytest.mark.asyncio
+async def test_entities_are_grouped_under_one_device_per_pet(hass):
+    from homeassistant.helpers import device_registry as dr, entity_registry as er
+
+    entry = await setup_pet(hass)
+    device = dr.async_get(hass).async_get_device(identifiers={(DOMAIN, "django")})
+    assert device is not None
+    assert device.name == "Django"
+    entities = er.async_entries_for_config_entry(er.async_get(hass), entry.entry_id)
+    assert entities
+    assert all(entity.device_id == device.id for entity in entities)
+
+
+@pytest.mark.asyncio
+async def test_shared_devices_are_available_for_every_pet(hass):
+    hass.states.async_set("sensor.croquettes", "42", {"unit_of_measurement": "%"})
+    entry = MockConfigEntry(
+        domain=DOMAIN, title="Laya",
+        data={"pet_id": "laya", "name": "Laya", "species": "cat", "kind": "pet"},
+        options={"shared_feeder_remaining": "sensor.croquettes"},
+    )
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    linked = [
+        s for s in hass.states.async_all("sensor")
+        if s.attributes.get("pet_manager_pet_id") == "laya"
+    ]
+    assert len(linked) == 1
+    assert linked[0].state == "42.0"

@@ -5,12 +5,38 @@ on:
     branches: [main]
   pull_request:
     branches: [main]
+  schedule:
+    - cron: "0 4 * * 1"
+  workflow_dispatch:
 
 concurrency:
   group: pet-manager-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
+  hassfest:
+    name: Hassfest
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: home-assistant/actions/hassfest@master
+
+  hacs:
+    name: HACS
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hacs/action@main
+        with:
+          category: integration
+
+  lint:
+    name: Ruff
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/ruff-action@v3
+
   static-checks:
     runs-on: ubuntu-latest
     steps:
@@ -32,6 +58,8 @@ jobs:
         run: |
           python -m json.tool custom_components/pet_manager/manifest.json > /dev/null
           python -m json.tool custom_components/pet_manager/translations/fr.json > /dev/null
+          python -m json.tool custom_components/pet_manager/translations/en.json > /dev/null
+          python -m json.tool custom_components/pet_manager/strings.json > /dev/null
           python -m json.tool hacs.json > /dev/null
       - name: Parse YAML
         run: |
