@@ -1,13 +1,17 @@
 {
   "domain": "pet_manager",
   "name": "Pet Manager",
-  "version": "0.5.2",
-  "documentation": "https://github.com/Dujonkev/pet-manager-home-assistant",
-  "issue_tracker": "https://github.com/Dujonkev/pet-manager-home-assistant/issues",
   "codeowners": [
     "@Dujonkev"
   ],
   "config_flow": true,
+  "dependencies": [
+    "http"
+  ],
+  "documentation": "https://github.com/Dujonkev/pet-manager-home-assistant",
+  "integration_type": "service",
   "iot_class": "local_push",
-  "requirements": []
+  "issue_tracker": "https://github.com/Dujonkev/pet-manager-home-assistant/issues",
+  "requirements": [],
+  "version": "0.5.3"
 }

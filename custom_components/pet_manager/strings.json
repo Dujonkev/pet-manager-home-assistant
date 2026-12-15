@@ -1,0 +1,43 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Add a pet",
+        "description": "Creates a separate profile for a dog, a cat or another pet.",
+        "data": {
+          "name": "Name",
+          "species": "Species",
+          "breed": "Breed",
+          "birth_date": "Date of birth",
+          "weight_kg": "Initial weight (kg)",
+          "photo": "Photo (URL or /local/ path)"
+        }
+      }
+    },
+    "abort": {
+      "already_configured": "A pet with this identifier already exists."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "GPS, shared devices and reminders",
+        "description": "Configure the location, the shared feeder and fountain sensors, and the notification service used for care reminders. Shared sensors cannot tell which pet ate or drank.",
+        "data": {
+          "tracker": "Pet GPS tracker (fallback)",
+          "walk_location": "Preferred GPS location for walks",
+          "tracker_battery": "Tracker battery",
+          "tracker_activity": "Tracker activity",
+          "shared_feeder_remaining": "Feeder · Food remaining (shared)",
+          "shared_feeder_battery": "Feeder · Battery (shared)",
+          "shared_feeder_portions": "Feeder · Portion setting (shared)",
+          "shared_fountain_level": "Fountain · Water level (shared)",
+          "shared_fountain_leak": "Fountain · Leak detection (shared)",
+          "care_notify_service": "Reminder notification service",
+          "shared_feeder_bowl_1": "Feeder · Bowl 1 sensor",
+          "shared_feeder_bowl_2": "Feeder · Bowl 2 sensor"
+        }
+      }
+    }
+  }
+}

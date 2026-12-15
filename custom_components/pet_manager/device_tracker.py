@@ -7,7 +7,7 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 
-from .const import DOMAIN, SIGNAL_UPDATE
+from .const import DOMAIN, SIGNAL_UPDATE, pet_device_info
 
 
 def _events(pet):
@@ -32,7 +32,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, async_add_e
     pet = hass.data[DOMAIN]["pets"][pet_id]
     initial_events = _events(pet)
     known = {_event_id(event) for event in initial_events}
-    async_add_entities([PetEventTracker(pet_id, event) for event in initial_events])
+    async_add_entities([PetEventTracker(pet_id, event, entry.data) for event in initial_events])
 
     @callback
     def add_missing():
@@ -42,7 +42,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, async_add_e
             if event_id in known:
                 continue
             known.add(event_id)
-            new_entities.append(PetEventTracker(pet_id, event))
+            new_entities.append(PetEventTracker(pet_id, event, entry.data))
         if new_entities:
             async_add_entities(new_entities)
 
@@ -55,8 +55,10 @@ class PetEventTracker(TrackerEntity):
     _attr_source_type = SourceType.GPS
     _attr_should_poll = False
 
-    def __init__(self, pet_id, event):
+    def __init__(self, pet_id, event, entry_data=None):
         self.pet_id, self.event = pet_id, event
+        if entry_data:
+            self._attr_device_info = pet_device_info(entry_data)
         stable_source = event.get("id") or f"{event.get('created_at')}_{event.get('type')}"
         stable = hashlib.sha256(stable_source.encode()).hexdigest()[:20]
         self._attr_unique_id = f"{pet_id}_event_{stable}"

@@ -140,6 +140,31 @@ log_potty:
       selector:
         text:
           multiline: true
+    latitude:
+      description: Latitude envoyée par l'appareil. Si absente, la position de l'entité configurée est utilisée.
+      selector:
+        number:
+          min: -90
+          max: 90
+          step: any
+    longitude:
+      description: Longitude envoyée par l'appareil (à fournir avec la latitude).
+      selector:
+        number:
+          min: -180
+          max: 180
+          step: any
+    gps_accuracy:
+      description: Précision de la position en mètres.
+      selector:
+        number:
+          min: 0
+          max: 10000
+          unit_of_measurement: m
+    source:
+      description: Nom de l'appareil qui a fourni la position.
+      selector:
+        text:
 
 
 edit_event:

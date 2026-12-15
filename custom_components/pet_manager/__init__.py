@@ -21,6 +21,8 @@ from .const import DOMAIN, PLATFORMS, SIGNAL_UPDATE, STORAGE_VERSION, CONF_CARE_
 
 _LOGGER = logging.getLogger(__name__)
 
+CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
+
 
 async def async_setup(hass: HomeAssistant, config: dict) -> bool:
     hass.data.setdefault(DOMAIN, {"pets": {}, "services_registered": False})
@@ -303,6 +305,16 @@ def _register_services(hass: HomeAssistant) -> None:
         options = pet["entry"].options
         candidates = [options.get("walk_location"), options.get("tracker")]
         location = {}
+        if call.data.get("latitude") is not None and call.data.get("longitude") is not None:
+            # Position envoyée directement par l'appareil (ex. application Android).
+            location = {
+                "latitude": float(call.data["latitude"]),
+                "longitude": float(call.data["longitude"]),
+                "location_entity": call.data.get("source", "appareil"),
+            }
+            if call.data.get("gps_accuracy") is not None:
+                location["gps_accuracy"] = float(call.data["gps_accuracy"])
+            candidates = []
         for entity_id in dict.fromkeys(e for e in candidates if e):
             state = hass.states.get(entity_id)
             if not state:
@@ -379,6 +391,10 @@ def _register_services(hass: HomeAssistant) -> None:
             vol.Required("pet_id"): cv.string,
             vol.Required("potty_type"): vol.In(["pee", "poop"]),
             vol.Optional("note", default=""): cv.string,
+            vol.Inclusive("latitude", "coordinates"): cv.latitude,
+            vol.Inclusive("longitude", "coordinates"): cv.longitude,
+            vol.Optional("gps_accuracy"): vol.All(vol.Coerce(float), vol.Range(min=0)),
+            vol.Optional("source"): cv.string,
         }),
         "end_walk": vol.Schema({
             vol.Required("pet_id"): cv.string,

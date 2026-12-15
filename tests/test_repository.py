@@ -12,7 +12,7 @@ class PetManagerRepositoryTests(unittest.TestCase):
     def test_manifest_version_and_domain(self):
         manifest = json.loads((COMPONENT / "manifest.json").read_text(encoding="utf-8"))
         self.assertEqual(manifest["domain"], "pet_manager")
-        self.assertEqual(manifest["version"], "0.5.2")
+        self.assertEqual(manifest["version"], "0.5.3")
 
     def test_integration_module_compiles(self):
         for path in COMPONENT.glob("*.py"):
@@ -39,8 +39,10 @@ class PetManagerRepositoryTests(unittest.TestCase):
     def test_shared_s30d_and_fountain_entities_are_configured(self):
         config = (COMPONENT / "config_flow.py").read_text(encoding="utf-8")
         sensor = (COMPONENT / "sensor.py").read_text(encoding="utf-8")
-        for entity in ("sensor.s30d_food_remaining", "sensor.s30d_battery", "number.s30d_manual_feed_portions", "sensor.fontaine_a_eaux_niveau_d_eau", "binary_sensor.fuite_gamelle_water_leak"):
-            self.assertIn(entity, config)
+        # Aucune entité personnelle codée en dur : chaque utilisateur choisit les siennes.
+        for entity in ("sensor.s30d_food_remaining", "number.s30d_manual_feed_portions", '"django"'):
+            self.assertNotIn(entity, config)
+            self.assertNotIn(entity, sensor)
         for entity in ("CONF_SHARED_FEEDER_REMAINING", "CONF_SHARED_FEEDER_BOWL_1", "CONF_SHARED_FEEDER_BOWL_2", "CONF_SHARED_FOUNTAIN_LEVEL"):
             self.assertIn(entity, sensor)
         self.assertIn("CONF_CARE_NOTIFY_SERVICE", config)
