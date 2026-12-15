@@ -21,6 +21,11 @@
 - Traduction anglaise et `strings.json` ajoutés; `integration_type` et la dépendance `http` déclarés dans le manifest.
 - Icônes de marque redimensionnées (256 et 512 px au lieu d'une image de 6,8 Mo) et logo du README allégé.
 
+### Application Android
+
+- Nouvelle application Android (dossier `android/`) : promenade avec Pipi / Caca géolocalisés par le téléphone, poids, repas, eau, soins, résumé et journal.
+- Le service `log_potty` accepte `latitude`, `longitude`, `gps_accuracy` et `source` pour enregistrer la position envoyée par un appareil.
+
 ### Dépôt
 
 - Licence MIT.

@@ -114,6 +114,10 @@ Remplacez `django` par le `pet_id` voulu pour les autres animaux. La carte retro
 
 La carte permet de modifier le profil, de saisir le poids, les repas et l'eau, et de gérer les soins et autres événements. La suppression d'un profil efface aussi son journal; l'interface demande confirmation.
 
+## Application Android
+
+Le dossier [`android/`](android/) contient une petite application Android pour suivre les promenades depuis le téléphone : Pipi et Caca y sont enregistrés avec la position GPS du téléphone. L'APK est joint aux releases GitHub; voir [android/README.md](android/README.md) pour l'installation et la compilation.
+
 ## Promenades et localisation
 
 Le fichier [`dashboard-promenades-django.yaml`](dashboard-promenades-django.yaml) est un exemple Lovelace avec commandes de promenade et historique cartographique. Il nécessite la carte HACS auto-entities indiquée dans les prérequis.

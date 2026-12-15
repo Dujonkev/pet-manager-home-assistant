@@ -172,3 +172,25 @@ async def test_shared_devices_are_available_for_every_pet(hass):
     ]
     assert len(linked) == 1
     assert linked[0].state == "42.0"
+
+
+@pytest.mark.asyncio
+async def test_potty_accepts_coordinates_from_the_phone(hass):
+    await setup_pet(hass)
+    await hass.services.async_call(DOMAIN, "start_walk", {"pet_id": "django"}, blocking=True)
+    await hass.services.async_call(
+        DOMAIN, "log_potty",
+        {"pet_id": "django", "potty_type": "pee", "latitude": 43.55, "longitude": 6.97,
+         "gps_accuracy": 12, "source": "Application Android"},
+        blocking=True,
+    )
+    await hass.async_block_till_done()
+    walk = next(
+        s for s in hass.states.async_all("sensor")
+        if s.attributes.get("pet_id") == "django" and "walk_active" in s.attributes
+    )
+    event = walk.attributes["events"][0]
+    assert event["latitude"] == 43.55
+    assert event["longitude"] == 6.97
+    assert event["gps_accuracy"] == 12
+    assert event["location_entity"] == "Application Android"
