@@ -30,7 +30,10 @@
 
 - Licence MIT.
 - Contrôles automatiques hassfest, HACS et Ruff, en plus des tests existants.
-- Publication automatique d'une release GitHub à chaque tag `vX.Y.Z`.
+- Publication automatique d'une release GitHub à chaque tag `vX.Y.Z`, avec l'APK Android joint si la clé de signature est configurée en secret.
+- Compilation de l'application Android vérifiée à chaque PR.
+- Diagnostics téléchargeables (notes, photos et positions masquées).
+- Formulaires d'issues (bug, idée) et mises à jour automatiques des actions GitHub par Dependabot.
 
 ## 0.5.2 — fiabilisation
 

@@ -24,3 +24,12 @@ ANDROID_HOME=/chemin/vers/android-sdk ./build.sh
 ```
 
 L'APK signé est créé dans `build/`. Au premier passage, le script crée une clé de signature `pet-manager.keystore` (ignorée par Git). **Conservez-la** : Android refuse une mise à jour signée avec une autre clé. Pour réutiliser une clé existante : `KEYSTORE=... KEYSTORE_PASSWORD=... ./build.sh`.
+
+## APK joint automatiquement aux releases
+
+À chaque tag `vX.Y.Z`, GitHub Actions compile l'APK et le joint à la release, si ces deux secrets existent (**Settings → Secrets and variables → Actions**) :
+
+- `ANDROID_KEYSTORE_BASE64` : la clé encodée, obtenue avec `base64 -w0 pet-manager.keystore` ;
+- `ANDROID_KEYSTORE_PASSWORD` : son mot de passe.
+
+Sans ces secrets, la release est publiée sans APK et un avertissement l'indique.

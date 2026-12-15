@@ -194,3 +194,24 @@ async def test_potty_accepts_coordinates_from_the_phone(hass):
     assert event["longitude"] == 6.97
     assert event["gps_accuracy"] == 12
     assert event["location_entity"] == "Application Android"
+
+
+@pytest.mark.asyncio
+async def test_diagnostics_hide_personal_content(hass):
+    from custom_components.pet_manager.diagnostics import async_get_config_entry_diagnostics
+
+    entry = await setup_pet(hass)
+    await hass.services.async_call(
+        DOMAIN, "log_meal", {"pet_id": "django", "amount_g": 80, "note": "Croquettes secrètes"}, blocking=True
+    )
+    await hass.services.async_call(DOMAIN, "start_walk", {"pet_id": "django"}, blocking=True)
+    await hass.services.async_call(
+        DOMAIN, "log_potty", {"pet_id": "django", "potty_type": "pee", "latitude": 43.55, "longitude": 6.97},
+        blocking=True,
+    )
+    diag = await async_get_config_entry_diagnostics(hass, entry)
+    assert diag["records"]["by_type"]["meal"] == 1
+    assert diag["active_walk"] is not None
+    text = str(diag)
+    assert "Croquettes secrètes" not in text
+    assert "43.55" not in text
