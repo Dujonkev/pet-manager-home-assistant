@@ -20,6 +20,9 @@
 
 Pet Manager tient un dossier séparé pour chaque animal (chien, chat ou autre) : profil, journal, rappels de soins et promenades. Tout reste **stocké localement** dans Home Assistant. L'intégration fournit des capteurs et des services utilisables dans vos automatisations, une **carte Lovelace** complète et une **application Android** pour les promenades.
 
+
+<p align="center"><img src="docs/apercu.png" alt="Aperçu" width="900"></p>
+
 ## Sommaire
 
 - [Démarrage rapide](#démarrage-rapide)
