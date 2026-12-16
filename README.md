@@ -1,8 +1,6 @@
-# Pet Manager
+<p align="center"><img src="https://raw.githubusercontent.com/Dujonkev/pet-manager-home-assistant/main/1797117130365.png" alt="Logo Pet Manager" width="420"></p>
 
-<p align="center">
-  <img src="https://raw.githubusercontent.com/Dujonkev/pet-manager-home-assistant/main/1797117130365.png" alt="Logo Pet Manager" width="420">
-</p>
+<h1 align="center">🐾 Pet Manager</h1>
 
 <p align="center">
   <b>Le carnet de santé et de vie de vos animaux, directement dans Home Assistant.</b><br>
@@ -12,9 +10,8 @@
 <p align="center">
   <a href="https://github.com/Dujonkev/pet-manager-home-assistant/releases/latest"><img src="https://img.shields.io/github/v/release/Dujonkev/pet-manager-home-assistant?label=version" alt="Dernière version"></a>
   <img src="https://img.shields.io/badge/Marketplace-ajout%20par%20lien-41BDF5.svg" alt="Marketplace : ajout par lien">
-  <img src="https://img.shields.io/badge/Home%20Assistant-2025.1%2B-blue.svg" alt="Home Assistant 2025.1 ou ultérieur">
-  <a href="https://github.com/Dujonkev/pet-manager-home-assistant/actions/workflows/validate.yml"><img src="https://github.com/Dujonkev/pet-manager-home-assistant/actions/workflows/validate.yml/badge.svg?branch=main" alt="Validation GitHub Actions"></a>
-  <img src="https://img.shields.io/badge/langue-fran%C3%A7ais-blue" alt="Interface en français">
+  <img src="https://img.shields.io/badge/Home%20Assistant-2025.1%2B-blue.svg" alt="Home Assistant 2025.1+">
+  <a href="https://github.com/Dujonkev/pet-manager-home-assistant/actions/workflows/validate.yml"><img src="https://github.com/Dujonkev/pet-manager-home-assistant/actions/workflows/validate.yml/badge.svg?branch=main" alt="Validation"></a>
   <a href="LICENSE"><img src="https://img.shields.io/github/license/Dujonkev/pet-manager-home-assistant" alt="Licence MIT"></a>
 </p>
 
@@ -25,27 +22,29 @@ Pet Manager tient un dossier séparé pour chaque animal (chien, chat ou autre) 
 
 ## Sommaire
 
-- [Démarrage rapide](#démarrage-rapide)
-- [Fonctionnalités](#fonctionnalités)
-- [Installation](#installation)
-- [Configuration d'un animal](#configuration-dun-animal)
-- [Carte Lovelace](#carte-lovelace)
-- [Promenades, carte et distance](#promenades-carte-et-distance)
-- [Soins et rappels](#soins-et-rappels)
-- [Entités créées](#entités-créées)
-- [Exemples d'automatisations](#exemples-dautomatisations)
-- [Application Android](#application-android)
-- [Appareils partagés](#appareils-partagés)
-- [Services Home Assistant](#services-home-assistant)
-- [Données et confidentialité](#données-et-confidentialité)
-- [Dépannage](#dépannage)
-- [Aide, contribution et licence](#aide-contribution-et-licence)
+- [Démarrage rapide](#-démarrage-rapide)
+- [Fonctionnalités](#-fonctionnalités)
+- [Installation](#-installation)
+- [Configuration d'un animal](#️-configuration-dun-animal)
+- [Carte Lovelace](#-carte-lovelace)
+- [Promenades, carte et distance](#-promenades-carte-et-distance)
+- [Soins et rappels](#-soins-et-rappels)
+- [Entités créées](#-entités-créées)
+- [Exemples d'automatisations](#-exemples-dautomatisations)
+- [Application Android](#-application-android)
+- [Appareils partagés](#️-appareils-partagés)
+- [Services Home Assistant](#️-services-home-assistant)
+- [Données et confidentialité](#-données-et-confidentialité)
+- [Dépannage](#-dépannage)
+- [Aide, contribution et licence](#-aide-contribution-et-licence)
 
-## Démarrage rapide
+## 🚀 Démarrage rapide
 
 1. **Installer** : **Paramètres → Marketplace → Ajouter grâce à un lien** → collez `https://github.com/Dujonkev/pet-manager-home-assistant` → **Ajouter**, installez **Pet Manager** puis redémarrez Home Assistant.
 
-2. **Ajouter un animal** : **Paramètres → Appareils et services → Ajouter une intégration → Pet Manager**. Recommencez pour chaque animal.
+2. **Ajouter un animal** (recommencez pour chaque animal) :
+
+   [![Ajouter l'intégration](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=pet_manager)
 
 3. **Afficher la carte** : ajoutez la ressource `/pet_manager/pet-manager-card.js` (type *module*), puis une carte manuelle :
 
@@ -56,7 +55,7 @@ Pet Manager tient un dossier séparé pour chaque animal (chien, chat ou autre) 
 
 C'est tout. Les sections suivantes détaillent chaque étape et les options.
 
-## Fonctionnalités
+## ✨ Fonctionnalités
 
 | | |
 | --- | --- |
@@ -69,7 +68,7 @@ C'est tout. Les sections suivantes détaillent chaque étape et les options.
 | 🔗 **Appareils liés** | Traceur GPS (par exemple Tractive) avec batterie et activité, distributeur de croquettes et fontaine partagés entre plusieurs animaux. |
 | 📱 **Application Android** | Promenades avec la position GPS du téléphone, saisie rapide et journal. |
 
-## Installation
+## 📦 Installation
 
 ### Avec le Marketplace (recommandé)
 
@@ -90,7 +89,7 @@ Le Marketplace installe la dernière [release publiée](https://github.com/Dujon
 > [!TIP]
 > Faites une sauvegarde de Home Assistant avant chaque mise à jour, et videz le cache du navigateur après une mise à jour pour recharger la carte.
 
-## Configuration d'un animal
+## ⚙️ Configuration d'un animal
 
 Ajoutez l'intégration une fois par animal. L'identifiant interne **`pet_id`** est créé à partir du nom : minuscules, sans accents, espaces remplacés par `_` (**Django** devient `django`). C'est lui que vous utiliserez dans la carte et les services.
 
@@ -101,12 +100,12 @@ Les **options** de chaque profil (bouton **Configurer**) permettent de choisir :
 | Position GPS prioritaire pour les promenades | Entité lue au moment d'un pipi/caca et suivie pendant la promenade pour la distance (souvent le `device_tracker` de votre téléphone). |
 | Traceur GPS de l'animal (repli) | Utilisé si aucune position prioritaire n'est choisie. |
 | Batterie / activité du traceur | Affichées dans la carte et exposées comme capteurs Pet Manager. |
-| Distributeur et fontaine | Mesures partagées (voir [Appareils partagés](#appareils-partagés)). |
+| Distributeur et fontaine | Mesures partagées (voir [Appareils partagés](#️-appareils-partagés)). |
 | Service de notification des rappels | Par exemple `notify.mobile_app_mon_telephone`, pour recevoir les rappels de soins sur le téléphone. |
 
 Vérifiez les noms des entités dans **Outils de développement → États** avant de les choisir.
 
-## Carte Lovelace
+## 🎨 Carte Lovelace
 
 La ressource JavaScript est servie automatiquement par l'intégration. Ajoutez-la une seule fois dans **Paramètres → Tableaux de bord → ⋮ → Ressources** :
 
@@ -139,7 +138,7 @@ La carte retrouve seule les entités de l'animal grâce à leur attribut `pet_id
 La carte est compatible avec la disposition en sections des tableaux de bord.
 </details>
 
-## Promenades, carte et distance
+## 🦮 Promenades, carte et distance
 
 1. **▶ Démarrer** lance la promenade.
 2. **Pipi** et **Caca** enregistrent le besoin avec la position du moment (celle de l'entité de localisation, ou celle envoyée par l'application Android).
@@ -173,7 +172,7 @@ Un exemple de tableau de bord complet est fourni dans [`dashboard-promenades-dja
 
 Sans position disponible, le besoin est tout de même enregistré, simplement sans point sur la carte.
 
-## Soins et rappels
+## 💊 Soins et rappels
 
 Ajoutez un soin depuis la carte (**Soin**) ou avec le service `add_health_event` : catégorie (vaccin, vermifuge, antiparasitaire, vétérinaire…), intitulé, échéance et, si besoin, **Répéter tous les (jours)**.
 
@@ -183,7 +182,7 @@ Ajoutez un soin depuis la carte (**Soin**) ou avec le service `add_health_event`
 
 Exemple : un vermifuge tous les 90 jours, fait le 2 janvier, est replanifié au 2 avril.
 
-## Entités créées
+## 🧩 Entités créées
 
 Pour chaque animal (exemple avec `django`) :
 
@@ -209,7 +208,7 @@ S'y ajoutent les capteurs des appareils liés (traceur, distributeur, fontaine) 
 > [!NOTE]
 > Les identifiants exacts dépendent de votre installation : les profils créés avant la version 0.5.3 ont des entités sans le nom de l'animal (par exemple `sensor.promenade_en_cours_2`). Vérifiez-les dans **Paramètres → Appareils et services → Pet Manager**.
 
-## Exemples d'automatisations
+## 🤖 Exemples d'automatisations
 
 <details>
 <summary>💧 Prévenir si pas de pipi depuis 6 heures</summary>
@@ -266,7 +265,7 @@ actions:
 ```
 </details>
 
-## Application Android
+## 📱 Application Android
 
 Une petite application Android (sans dépendance externe) permet de suivre les promenades depuis le téléphone : **Pipi** et **Caca** sont enregistrés avec la position GPS du téléphone. Elle gère aussi le poids, les repas, l'eau, les soins, le résumé du jour et le journal.
 
@@ -274,13 +273,13 @@ Une petite application Android (sans dépendance externe) permet de suivre les p
 
 Au premier lancement, saisissez l'adresse de Home Assistant et un jeton d'accès longue durée (**Profil → Sécurité → Jetons d'accès longue durée**). Détails et compilation : [android/README.md](android/README.md).
 
-## Appareils partagés
+## 🍽️ Appareils partagés
 
 Les options de chaque animal permettent d'associer un distributeur de croquettes et une fontaine (par exemple HGSmart S30D et fontaine Tuya) : nourriture restante, batterie, portions réglées, deux bols, niveau d'eau et détection de fuite. Ces mesures deviennent des capteurs Pet Manager et apparaissent dans la carte.
 
 Un appareil partagé ne sait pas quel animal a mangé ou bu : Pet Manager n'attribue donc jamais automatiquement une portion ou une quantité d'eau. Saisissez les consommations dans le journal de chaque animal.
 
-## Services Home Assistant
+## 🛠️ Services Home Assistant
 
 Domaine `pet_manager`; `pet_id` est requis partout.
 
@@ -309,7 +308,7 @@ data:
   repeat_days: 90
 ```
 
-## Données et confidentialité
+## 🔒 Données et confidentialité
 
 - Les journaux sont stockés **localement** dans `/config/.storage/`, un fichier par animal. Rien n'est envoyé à un service externe.
 - Les photos envoyées depuis la carte sont compressées (640 px, 2 Mo maximum) et enregistrées dans `/config/www/pet_manager/`.
@@ -318,7 +317,7 @@ data:
 
 Pensez à inclure `/config/.storage/` et `/config/www/pet_manager/` dans vos sauvegardes.
 
-## Dépannage
+## 🩺 Dépannage
 
 <details>
 <summary>La carte affiche « Custom element doesn't exist: pet-manager-card »</summary>
@@ -344,7 +343,7 @@ Choisissez une **position GPS prioritaire pour les promenades** dans les options
 Sélectionnez votre service `notify.mobile_app_…` dans les options de l'animal. La notification persistante, elle, est toujours créée dans Home Assistant.
 </details>
 
-## Aide, contribution et licence
+## 📄 Aide, contribution et licence
 
 - **Un problème ?** Ouvrez une [issue](https://github.com/Dujonkev/pet-manager-home-assistant/issues) avec vos versions de Home Assistant et de Pet Manager et les étapes pour le reproduire. Retirez jetons, adresses et données personnelles des journaux.
 - **Contribuer :** voir [`CONTRIBUTING.md`](CONTRIBUTING.md). Chaque modification est vérifiée automatiquement (Hassfest, HACS, Ruff, tests, compilation Android).
