@@ -30,6 +30,7 @@ Pet Manager tient un dossier séparé pour chaque animal (chien, chat ou autre) 
 - [Promenades, carte et distance](#-promenades-carte-et-distance)
 - [Soins et rappels](#-soins-et-rappels)
 - [Entités créées](#-entités-créées)
+- [Blueprints](#-blueprints)
 - [Exemples d'automatisations](#-exemples-dautomatisations)
 - [Application Android](#-application-android)
 - [Appareils partagés](#️-appareils-partagés)
@@ -138,13 +139,15 @@ La carte retrouve seule les entités de l'animal grâce à leur attribut `pet_id
 La carte est compatible avec la disposition en sections des tableaux de bord.
 </details>
 
+**Carte native « Résumé du jour »** (sans la carte personnalisée, pratique sur une tablette ou un Nest Hub) : promenades, derniers pipi et caca, prochain soin, poids, repas et eau, boutons **Pipi** / **Caca** et graphiques des promenades et du poids. YAML : [`examples/carte-resume-jour.yaml`](examples/carte-resume-jour.yaml).
+
 ## 🦮 Promenades, carte et distance
 
 1. **▶ Démarrer** lance la promenade.
 2. **Pipi** et **Caca** enregistrent le besoin avec la position du moment (celle de l'entité de localisation, ou celle envoyée par l'application Android).
 3. **■ Terminer** archive la promenade avec sa durée, sa distance et ses besoins.
 
-**Carte 🗺️** — Chaque besoin géolocalisé devient une entité `device_tracker` affichée avec un 💧 ou un 💩. Pour une carte des besoins d'un animal avec [auto-entities](https://github.com/thomasloven/lovelace-auto-entities) :
+**Carte 🗺️** — Chaque besoin géolocalisé des 30 derniers jours devient une entité `device_tracker` affichée avec un 💧 ou un 💩. Pour une carte des besoins d'un animal avec [auto-entities](https://github.com/thomasloven/lovelace-auto-entities) :
 
 ```yaml
 type: custom:auto-entities
@@ -201,12 +204,24 @@ Pour chaque animal (exemple avec `django`) :
 | `sensor.django_promenades_7_jours` | Promenades sur 7 jours glissants; durée totale, moyenne, plus longue, distance, besoins en attributs |
 | `sensor.django_distance_promenades_7_jours` | Distance parcourue sur 7 jours (km) |
 | `sensor.django_prochain_soin` | Date du prochain soin; intitulé, jours restants, soins en retard en attributs |
-| `device_tracker.django_pipi_…` / `…_selles_…` | Un marqueur 💧 / 💩 par besoin géolocalisé |
+| `device_tracker.django_pipi_…` / `…_selles_…` | Un marqueur 💧 / 💩 par besoin géolocalisé des **30 derniers jours** (les plus anciens sont retirés automatiquement, l'historique reste dans le journal) |
 
 S'y ajoutent les capteurs des appareils liés (traceur, distributeur, fontaine) lorsqu'ils sont configurés.
 
 > [!NOTE]
 > Les identifiants exacts dépendent de votre installation : les profils créés avant la version 0.5.3 ont des entités sans le nom de l'animal (par exemple `sensor.promenade_en_cours_2`). Vérifiez-les dans **Paramètres → Appareils et services → Pet Manager**.
+
+Le **dernier poids**, les **promenades (7 jours)** et leur **distance** gardent un historique à long terme (statistiques) : courbe de poids sur plusieurs mois avec une carte « Graphique de statistiques ».
+
+## 📋 Blueprints
+
+| Blueprint | Rôle | Importer |
+| --- | --- | --- |
+| 💧 **Pas de pipi depuis trop longtemps** | Prévient après X heures sans pipi, seulement sur la plage horaire choisie (silencieux la nuit), sans répéter l'alerte | [![Importer](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2FDujonkev%2Fpet-manager-home-assistant%2Fblob%2Fmain%2Fblueprints%2Fautomation%2Fpet_manager%2Fpas_de_pipi.yaml) |
+| 🩺 **Rappel de soin avec bouton « Fait »** | Rappel X jours avant et le jour J, puis chaque jour en cas de retard; le bouton « Fait » de la notification enregistre le soin | [![Importer](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2FDujonkev%2Fpet-manager-home-assistant%2Fblob%2Fmain%2Fblueprints%2Fautomation%2Fpet_manager%2Frappel_soin.yaml) |
+| 🥣 **Croquettes ou eau presque vides** | Prévient quand le distributeur ou la fontaine passe sous un seuil | [![Importer](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2FDujonkev%2Fpet-manager-home-assistant%2Fblob%2Fmain%2Fblueprints%2Fautomation%2Fpet_manager%2Freserve_basse.yaml) |
+
+Après l'import : **Paramètres → Automatisations et scènes → Blueprints**, puis créez l'automatisation (une par animal ou par capteur).
 
 ## 🤖 Exemples d'automatisations
 

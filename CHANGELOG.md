@@ -1,5 +1,12 @@
 # Journal des versions
 
+## 0.7.0 — blueprints, carte native et moins d'entités
+
+- **Marqueurs 💧/💩 limités aux 30 derniers jours** : chaque besoin géolocalisé créait un `device_tracker` qui n'était jamais supprimé (des milliers d'entités au bout de quelques mois). Les plus anciens sont maintenant retirés automatiquement ; l'historique reste intact dans le journal de l'animal.
+- **Statistiques à long terme** pour le dernier poids, les promenades (7 jours) et leur distance : courbes sur plusieurs mois.
+- **Blueprints** : « Pas de pipi depuis trop longtemps », « Rappel de soin avec bouton Fait » et « Croquettes ou eau presque vides ».
+- **Carte native « Résumé du jour »** (`examples/carte-resume-jour.yaml`), avec boutons Pipi / Caca.
+
 ## 0.6.1 — correctif
 
 - Correction d'une erreur « async_write_ha_state from a thread other than the event loop » toutes les 5 minutes, introduite en 0.6.0 par le rafraîchissement des capteurs « Dernier pipi / caca », « Promenades (7 jours) », distance et « Prochain soin ».

@@ -300,3 +300,16 @@ async def test_periodic_refresh_and_daily_reminder_run_in_event_loop(hass):
     async_fire_time_changed(hass, now.replace(hour=8, minute=0, second=0) + timedelta(days=1))
     await hass.async_block_till_done()
     assert pet_state(hass, "promenades_7_jours").state == "0"
+
+
+@pytest.mark.asyncio
+async def test_only_recent_potty_markers_are_kept():
+    from custom_components.pet_manager.device_tracker import MARKER_DAYS, _recent
+
+    now = dt_util.utcnow()
+    old = {"id": "old", "type": "pee", "created_at": (now - timedelta(days=MARKER_DAYS + 1)).isoformat()}
+    new = {"id": "new", "type": "poop", "created_at": (now - timedelta(days=1)).isoformat()}
+    naive = {"id": "naive", "type": "pee", "created_at": (now - timedelta(hours=2)).replace(tzinfo=None).isoformat()}
+    undated = {"id": "undated", "type": "pee"}
+    kept = {e["id"] for e in _recent([old, new, naive, undated], now)}
+    assert kept == {"new", "naive", "undated"}

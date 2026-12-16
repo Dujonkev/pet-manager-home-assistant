@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from datetime import date, timedelta
 
-from homeassistant.components.sensor import SensorDeviceClass, SensorEntity
+from homeassistant.components.sensor import SensorDeviceClass, SensorEntity, SensorStateClass
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
@@ -127,6 +127,10 @@ class PetTotalSensor(PetBaseSensor):
         self.kind = kind
         self._attr_name = name
         self._attr_native_unit_of_measurement = unit
+        if kind == "weight":
+            # Statistiques à long terme : courbe de poids sur plusieurs mois.
+            self._attr_device_class = SensorDeviceClass.WEIGHT
+            self._attr_state_class = SensorStateClass.MEASUREMENT
         self._attr_icon = (
             "mdi:scale" if kind == "weight"
             else "mdi:food" if kind == "meal"
@@ -276,6 +280,7 @@ class PetWeeklyWalksSensor(PetPeriodicSensor):
     _attr_name = "Promenades (7 jours)"
     _attr_icon = "mdi:chart-timeline-variant"
     _attr_native_unit_of_measurement = "promenades"
+    _attr_state_class = SensorStateClass.MEASUREMENT
 
     def __init__(self, entry, pet):
         super().__init__(entry, pet, "walks_7d")
@@ -309,6 +314,7 @@ class PetWeeklyDistanceSensor(PetPeriodicSensor):
     _attr_device_class = SensorDeviceClass.DISTANCE
     _attr_native_unit_of_measurement = "km"
     _attr_suggested_display_precision = 2
+    _attr_state_class = SensorStateClass.MEASUREMENT
 
     def __init__(self, entry, pet):
         super().__init__(entry, pet, "walk_distance_7d")

@@ -1,0 +1,90 @@
+blueprint:
+  name: Pet Manager – Rappel de soin avec bouton « Fait »
+  description: >-
+    Rappelle les soins à venir (vermifuge, vaccin, antiparasitaire…) la veille et
+    le jour J, puis chaque jour tant qu'un soin est en retard. La notification
+    contient un bouton « Fait » qui enregistre le soin dans Pet Manager.
+  domain: automation
+  author: Dujonkev
+  source_url: https://github.com/Dujonkev/pet-manager-home-assistant/blob/main/blueprints/automation/pet_manager/rappel_soin.yaml
+  homeassistant:
+    min_version: 2025.1.0
+  input:
+    next_care:
+      name: Capteur « Prochain soin »
+      description: Créé par Pet Manager pour chaque animal (sensor.<animal>_prochain_soin).
+      selector:
+        entity:
+          filter:
+            - integration: pet_manager
+              domain: sensor
+              device_class: date
+    reminder_time:
+      name: Heure du rappel
+      default: "09:00:00"
+      selector:
+        time: {}
+    days_before:
+      name: Prévenir combien de jours avant
+      default: 1
+      selector:
+        number:
+          min: 0
+          max: 14
+          unit_of_measurement: jours
+    notify_device:
+      name: Téléphone à prévenir
+      selector:
+        device:
+          filter:
+            - integration: mobile_app
+
+variables:
+  next_care: !input next_care
+  days_before: !input days_before
+
+triggers:
+  - trigger: time
+    at: !input reminder_time
+
+conditions:
+  - condition: template
+    value_template: >-
+      {% set d = state_attr(next_care, 'days_left') %}
+      {{ d is number and (d <= 0 or d == days_before | int) }}
+
+actions:
+  - variables:
+      pet_id: "{{ state_attr(next_care, 'pet_id') }}"
+      event_id: "{{ state_attr(next_care, 'event_id') }}"
+      title: "{{ state_attr(next_care, 'title') or 'Soin' }}"
+      pet_name: "{{ state_attr(next_care, 'friendly_name') | replace(' Prochain soin', '') }}"
+      days_left: "{{ state_attr(next_care, 'days_left') | int }}"
+      action_done: "{{ 'PM_FAIT_' ~ context.id }}"
+  - domain: mobile_app
+    type: notify
+    device_id: !input notify_device
+    title: >-
+      {% if days_left < 0 %}⚠️ Soin en retard de {{ -days_left }} j
+      {% elif days_left == 0 %}🩺 Soin aujourd'hui
+      {% else %}🩺 Soin dans {{ days_left }} j{% endif %}
+    message: "{{ title }} pour {{ pet_name }}."
+    data:
+      actions:
+        - action: "{{ action_done }}"
+          title: ✅ Fait
+  - wait_for_trigger:
+      - trigger: event
+        event_type: mobile_app_notification_action
+        event_data:
+          action: "{{ action_done }}"
+    timeout:
+      hours: 12
+    continue_on_timeout: false
+  - action: pet_manager.complete_care
+    data:
+      pet_id: "{{ pet_id }}"
+      event_id: "{{ event_id }}"
+
+mode: parallel
+max: 5

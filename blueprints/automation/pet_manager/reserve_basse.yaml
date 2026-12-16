@@ -1,0 +1,63 @@
+blueprint:
+  name: Pet Manager – Croquettes ou eau presque vides
+  description: >-
+    Prévient quand le distributeur de croquettes ou la fontaine passe sous un
+    seuil. Crée une automatisation par capteur (nourriture restante, niveau
+    d'eau…). L'alerte ne se répète pas tant que le niveau n'est pas remonté.
+  domain: automation
+  author: Dujonkev
+  source_url: https://github.com/Dujonkev/pet-manager-home-assistant/blob/main/blueprints/automation/pet_manager/reserve_basse.yaml
+  homeassistant:
+    min_version: 2025.1.0
+  input:
+    level:
+      name: Capteur à surveiller
+      description: >-
+        Par exemple « Distributeur · Nourriture restante » ou « Fontaine · Niveau
+        d'eau » (capteurs partagés de Pet Manager), ou directement celui de
+        l'appareil.
+      selector:
+        entity:
+          filter:
+            - domain: sensor
+    threshold:
+      name: Prévenir en dessous de
+      default: 20
+      selector:
+        number:
+          min: 0
+          max: 1000
+          mode: box
+    label:
+      name: Ce qui manque
+      default: Croquettes
+      selector:
+        text: {}
+    notify_device:
+      name: Téléphone à prévenir
+      selector:
+        device:
+          filter:
+            - integration: mobile_app
+
+variables:
+  level: !input level
+  label: !input label
+
+triggers:
+  - trigger: numeric_state
+    entity_id: !input level
+    below: !input threshold
+    for:
+      minutes: 10
+
+actions:
+  - domain: mobile_app
+    type: notify
+    device_id: !input notify_device
+    title: "🥣 {{ label }} presque vides"
+    message: >-
+      {{ state_attr(level, 'friendly_name') }} :
+      {{ states(level) }} {{ state_attr(level, 'unit_of_measurement') or '' }}. Pense à remplir.
+
+mode: single

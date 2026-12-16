@@ -1,0 +1,85 @@
+blueprint:
+  name: Pet Manager – Pas de pipi depuis trop longtemps
+  description: >-
+    Prévient quand ton animal n'a pas fait pipi depuis un certain temps, seulement
+    pendant la plage horaire choisie (silencieux la nuit). L'alerte ne se répète
+    pas : elle repart dès qu'un pipi est enregistré.
+  domain: automation
+  author: Dujonkev
+  source_url: https://github.com/Dujonkev/pet-manager-home-assistant/blob/main/blueprints/automation/pet_manager/pas_de_pipi.yaml
+  homeassistant:
+    min_version: 2025.1.0
+  input:
+    last_pee:
+      name: Capteur « Dernier pipi »
+      description: Créé par Pet Manager pour chaque animal (sensor.<animal>_dernier_pipi).
+      selector:
+        entity:
+          filter:
+            - integration: pet_manager
+              domain: sensor
+              device_class: timestamp
+    hours:
+      name: Prévenir après
+      default: 6
+      selector:
+        number:
+          min: 1
+          max: 24
+          step: 0.5
+          unit_of_measurement: h
+    start_time:
+      name: Pas d'alerte avant
+      default: "08:00:00"
+      selector:
+        time: {}
+    end_time:
+      name: Pas d'alerte après
+      default: "22:30:00"
+      selector:
+        time: {}
+    notify_device:
+      name: Téléphone à prévenir
+      selector:
+        device:
+          filter:
+            - integration: mobile_app
+
+trigger_variables:
+  last_pee: !input last_pee
+  hours: !input hours
+
+variables:
+  last_pee: !input last_pee
+  hours: !input hours
+
+triggers:
+  - trigger: template
+    value_template: >-
+      {% set last = as_datetime(states(last_pee)) %}
+      {{ last is not none and now() - last > timedelta(hours=hours | float) }}
+  - trigger: time
+    at: !input start_time
+
+conditions:
+  - condition: time
+    after: !input start_time
+    before: !input end_time
+  - condition: template
+    value_template: >-
+      {% set last = as_datetime(states(last_pee)) %}
+      {{ last is not none and now() - last > timedelta(hours=hours | float) }}
+
+actions:
+  - variables:
+      last: "{{ as_datetime(states(last_pee)) }}"
+      elapsed_h: "{{ ((now() - as_datetime(states(last_pee))).total_seconds() / 3600) | round(1) }}"
+  - domain: mobile_app
+    type: notify
+    device_id: !input notify_device
+    title: "💧 Pas de pipi depuis {{ elapsed_h }} h"
+    message: >-
+      {{ state_attr(last_pee, 'friendly_name') | replace(' Dernier pipi', '') }} :
+      dernier pipi à {{ as_local(last).strftime('%H:%M') }}. Une petite sortie ?
+
+mode: single
