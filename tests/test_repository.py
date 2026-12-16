@@ -12,7 +12,7 @@ class PetManagerRepositoryTests(unittest.TestCase):
     def test_manifest_version_and_domain(self):
         manifest = json.loads((COMPONENT / "manifest.json").read_text(encoding="utf-8"))
         self.assertEqual(manifest["domain"], "pet_manager")
-        self.assertEqual(manifest["version"], "0.6.1")
+        self.assertEqual(manifest["version"], "0.7.0")
 
     def test_integration_module_compiles(self):
         for path in COMPONENT.glob("*.py"):
