@@ -39,5 +39,75 @@
         }
       }
     }
+  },
+  "entity": {
+    "sensor": {
+      "profile": {
+        "name": "Profil"
+      },
+      "events": {
+        "name": "Événements"
+      },
+      "weight_latest": {
+        "name": "Dernier poids"
+      },
+      "meal_latest": {
+        "name": "Dernier repas enregistré"
+      },
+      "water_latest": {
+        "name": "Dernière eau enregistrée"
+      },
+      "health_event_latest": {
+        "name": "Événements santé"
+      },
+      "walk_status": {
+        "name": "Promenade en cours"
+      },
+      "walks_today": {
+        "name": "Promenades aujourd'hui"
+      },
+      "last_pee": {
+        "name": "Dernier pipi"
+      },
+      "last_poop": {
+        "name": "Dernier caca"
+      },
+      "walks_7d": {
+        "name": "Promenades (7 jours)"
+      },
+      "walk_distance_7d": {
+        "name": "Distance promenades (7 jours)"
+      },
+      "next_care": {
+        "name": "Prochain soin"
+      },
+      "tracker_battery": {
+        "name": "Batterie du traceur"
+      },
+      "tracker_activity": {
+        "name": "Activité du traceur"
+      },
+      "s30d_food_remaining": {
+        "name": "Distributeur · Nourriture restante"
+      },
+      "s30d_battery": {
+        "name": "Distributeur · Batterie"
+      },
+      "s30d_manual_portions": {
+        "name": "Distributeur · Portions réglées"
+      },
+      "fountain_water_level": {
+        "name": "Fontaine · Niveau d'eau"
+      },
+      "fountain_leak": {
+        "name": "Fontaine · Détection de fuite"
+      },
+      "s30d_bowl_1": {
+        "name": "Distributeur · Bol 1"
+      },
+      "s30d_bowl_2": {
+        "name": "Distributeur · Bol 2"
+      }
+    }
   }
 }

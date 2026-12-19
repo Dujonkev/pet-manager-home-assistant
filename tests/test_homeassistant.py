@@ -18,8 +18,9 @@ from custom_components.pet_manager.device_tracker import _event_id
 
 
 @pytest.fixture(autouse=True)
-def enable_custom_integrations_fixture(enable_custom_integrations):
+def enable_custom_integrations_fixture(hass, enable_custom_integrations):
     """Allow loading the local custom integration in Home Assistant tests."""
+    hass.config.language = "fr"  # les identifiants attendus viennent des noms français
     yield
 
 
@@ -147,8 +148,10 @@ async def test_entities_are_grouped_under_one_device_per_pet(hass):
     from homeassistant.helpers import device_registry as dr, entity_registry as er
 
     entry = await setup_pet(hass)
-    device = dr.async_get(hass).async_get_device(identifiers={(DOMAIN, "django")})
-    assert device is not None
+    devices = dr.async_entries_for_config_entry(dr.async_get(hass), entry.entry_id)
+    assert len(devices) == 1
+    device = devices[0]
+    assert (DOMAIN, "django") in device.identifiers
     assert device.name == "Django"
     entities = er.async_entries_for_config_entry(er.async_get(hass), entry.entry_id)
     assert entities
@@ -313,3 +316,48 @@ async def test_only_recent_potty_markers_are_kept():
     undated = {"id": "undated", "type": "pee"}
     kept = {e["id"] for e in _recent([old, new, naive, undated], now)}
     assert kept == {"new", "naive", "undated"}
+
+
+@pytest.mark.asyncio
+async def test_get_events_filters_and_hides_track(hass):
+    await setup_pet(hass)
+    await hass.services.async_call(
+        DOMAIN, "log_meal", {"pet_id": "django", "amount_g": 45}, blocking=True
+    )
+    await hass.services.async_call(DOMAIN, "start_walk", {"pet_id": "django"}, blocking=True)
+    await hass.services.async_call(DOMAIN, "end_walk", {"pet_id": "django"}, blocking=True)
+
+    async def get(**data):
+        return await hass.services.async_call(
+            DOMAIN, "get_events", {"pet_id": "django", **data},
+            blocking=True, return_response=True,
+        )
+
+    everything = await get()
+    assert everything["total"] == 2
+    assert everything["events"][0]["type"] == "walk"  # le plus récent d'abord
+    assert "track" not in everything["events"][0]
+    assert [e["value"] for e in (await get(type="meal"))["events"]] == [45]
+    limited = await get(limit=1)
+    assert (limited["total"], len(limited["events"])) == (2, 1)
+
+
+@pytest.mark.asyncio
+async def test_journal_is_not_recorded_but_stays_readable(hass):
+    from custom_components.pet_manager.sensor import PetEventsSensor
+
+    await setup_pet(hass)
+    state = event_sensor(hass)
+    assert "records" in state.attributes
+    assert "records" in state.state_info["unrecorded_attributes"]
+    assert "records" in PetEventsSensor._unrecorded_attributes
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("language", "expected"), [("fr", "Prochain soin"), ("en", "Next care")])
+async def test_sensor_names_are_translated(hass, language, expected):
+    hass.config.language = language
+    await setup_pet(hass)
+    names = {s.attributes.get("friendly_name") for s in hass.states.async_all("sensor")}
+    assert f"Django {expected}" in names
+    assert all(name and name != "Django" for name in names)

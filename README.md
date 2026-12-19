@@ -308,6 +308,7 @@ Domaine `pet_manager`; `pet_id` est requis partout.
 | `edit_event` | `event_id` requis; champs à modifier (`repeat_days: 0` retire la récurrence) |
 | `delete_event` | `event_id` requis |
 | `update_profile` | champs du profil à modifier |
+| `get_events` | `type` et `limit` facultatifs ; renvoie le journal (réponse), du plus récent au plus ancien |
 | `delete_profile` | supprime le profil, son journal et sa photo locale |
 | `start_walk` | démarre une promenade |
 | `log_potty` | `potty_type` requis (`pee` ou `poop`); `latitude`, `longitude`, `gps_accuracy`, `source` facultatifs. Promenade active requise |

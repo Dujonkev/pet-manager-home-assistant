@@ -39,5 +39,75 @@
         }
       }
     }
+  },
+  "entity": {
+    "sensor": {
+      "profile": {
+        "name": "Profile"
+      },
+      "events": {
+        "name": "Events"
+      },
+      "weight_latest": {
+        "name": "Last weight"
+      },
+      "meal_latest": {
+        "name": "Last recorded meal"
+      },
+      "water_latest": {
+        "name": "Last recorded water"
+      },
+      "health_event_latest": {
+        "name": "Health events"
+      },
+      "walk_status": {
+        "name": "Current walk"
+      },
+      "walks_today": {
+        "name": "Walks today"
+      },
+      "last_pee": {
+        "name": "Last pee"
+      },
+      "last_poop": {
+        "name": "Last poop"
+      },
+      "walks_7d": {
+        "name": "Walks (7 days)"
+      },
+      "walk_distance_7d": {
+        "name": "Walk distance (7 days)"
+      },
+      "next_care": {
+        "name": "Next care"
+      },
+      "tracker_battery": {
+        "name": "Tracker battery"
+      },
+      "tracker_activity": {
+        "name": "Tracker activity"
+      },
+      "s30d_food_remaining": {
+        "name": "Feeder · Food remaining"
+      },
+      "s30d_battery": {
+        "name": "Feeder · Battery"
+      },
+      "s30d_manual_portions": {
+        "name": "Feeder · Portion setting"
+      },
+      "fountain_water_level": {
+        "name": "Fountain · Water level"
+      },
+      "fountain_leak": {
+        "name": "Fountain · Leak detection"
+      },
+      "s30d_bowl_1": {
+        "name": "Feeder · Bowl 1"
+      },
+      "s30d_bowl_2": {
+        "name": "Feeder · Bowl 2"
+      }
+    }
   }
 }

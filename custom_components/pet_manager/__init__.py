@@ -11,7 +11,7 @@ from pathlib import Path
 import voluptuous as vol
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.components.http import StaticPathConfig
-from homeassistant.core import HomeAssistant, ServiceCall, callback
+from homeassistant.core import HomeAssistant, ServiceCall, SupportsResponse, callback
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.dispatcher import async_dispatcher_send
@@ -31,7 +31,7 @@ CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 SERVICES = (
     "log_weight", "log_meal", "log_water", "add_health_event", "complete_care",
     "start_walk", "log_potty", "end_walk", "edit_event",
-    "delete_event", "update_profile", "delete_profile",
+    "delete_event", "update_profile", "delete_profile", "get_events",
 )
 
 # Suivi de distance pendant une promenade
@@ -513,6 +513,20 @@ def _register_services(hass: HomeAssistant) -> None:
         pet["active_walk"] = None
         await save(pet)
 
+    async def get_events(call: ServiceCall) -> dict:
+        """Journal de l'animal, du plus récent au plus ancien (sans le tracé GPS)."""
+        pet = get_pet(call)
+        kind = call.data.get("type")
+        matching = [r for r in pet["records"] if kind is None or r.get("type") == kind]
+        matching.sort(key=lambda r: str(r.get("created_at", "")), reverse=True)
+        return {
+            "total": len(matching),
+            "events": [
+                {k: v for k, v in r.items() if k != "track"}
+                for r in matching[: call.data["limit"]]
+            ],
+        }
+
     schemas = {
         "log_weight": vol.Schema({
             vol.Required("pet_id"): cv.string,
@@ -602,4 +616,13 @@ def _register_services(hass: HomeAssistant) -> None:
     }
     for name, handler in handlers.items():
         hass.services.async_register(DOMAIN, name, handler, schema=schemas[name])
+    hass.services.async_register(
+        DOMAIN, "get_events", get_events,
+        schema=vol.Schema({
+            vol.Required("pet_id"): cv.string,
+            vol.Optional("type"): vol.In(["weight", "meal", "water", "health_event", "walk"]),
+            vol.Optional("limit", default=50): vol.All(vol.Coerce(int), vol.Range(min=1, max=1000)),
+        }),
+        supports_response=SupportsResponse.ONLY,
+    )
 

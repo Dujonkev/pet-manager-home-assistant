@@ -1,5 +1,12 @@
 # Journal des versions
 
+## 0.8.0 — journal allégé, export et noms traduits
+
+- **Le journal complet n'est plus enregistré dans l'historique de Home Assistant** : il y était recopié à chaque événement, avec un avertissement au-delà de 16 Ko. La carte et l'appli le voient toujours.
+- **Nouvelle action `pet_manager.get_events`** : renvoie le journal, filtré par type si besoin.
+- **Bouton « ⇩ CSV »** dans le journal de la carte : le carnet s'ouvre dans un tableur, pratique pour le vétérinaire. Sans position GPS.
+- **Noms des capteurs traduits** en français et en anglais. Les identifiants d'entités existants ne changent pas.
+
 ## 0.7.0 — blueprints, carte native et moins d'entités
 
 - **Marqueurs 💧/💩 limités aux 30 derniers jours** : chaque besoin géolocalisé créait un `device_tracker` qui n'était jamais supprimé (des milliers d'entités au bout de quelques mois). Les plus anciens sont maintenant retirés automatiquement ; l'historique reste intact dans le journal de l'animal.

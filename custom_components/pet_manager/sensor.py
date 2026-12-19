@@ -24,10 +24,10 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, async_add_e
     entities = [
         PetProfileSensor(entry, pet),
         PetEventsSensor(entry, pet),
-        PetTotalSensor(entry, pet, "weight", "Dernier poids", "kg"),
-        PetTotalSensor(entry, pet, "meal", "Dernier repas enregistré", "g"),
-        PetTotalSensor(entry, pet, "water", "Dernière eau enregistrée", "ml"),
-        PetTotalSensor(entry, pet, "health_event", "Événements santé", None),
+        PetTotalSensor(entry, pet, "weight", "kg"),
+        PetTotalSensor(entry, pet, "meal", "g"),
+        PetTotalSensor(entry, pet, "water", "ml"),
+        PetTotalSensor(entry, pet, "health_event", None),
         PetWalkSensor(entry, pet),
         PetWalkCountSensor(entry, pet),
         PetLastPottySensor(entry, pet, "pee"),
@@ -36,26 +36,26 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, async_add_e
         PetWeeklyDistanceSensor(entry, pet),
         PetNextCareSensor(entry, pet),
     ]
-    for option_key, suffix, name, icon in (
-        (CONF_TRACKER_BATTERY, "tracker_battery", "Batterie du traceur", "mdi:battery"),
-        (CONF_TRACKER_ACTIVITY, "tracker_activity", "Activité du traceur", "mdi:run"),
+    for option_key, suffix, icon in (
+        (CONF_TRACKER_BATTERY, "tracker_battery", "mdi:battery"),
+        (CONF_TRACKER_ACTIVITY, "tracker_activity", "mdi:run"),
     ):
         source_entity = entry.options.get(option_key)
         if source_entity:
-            entities.append(PetLinkedEntitySensor(entry, source_entity, suffix, name, icon))
+            entities.append(PetLinkedEntitySensor(entry, source_entity, suffix, icon))
     # Appareils partagés (distributeur, fontaine) : créés pour chaque animal qui les a configurés.
-    for option_key, suffix, name, icon in (
-        (CONF_SHARED_FEEDER_REMAINING, "s30d_food_remaining", "Distributeur · Nourriture restante", "mdi:food"),
-        (CONF_SHARED_FEEDER_BATTERY, "s30d_battery", "Distributeur · Batterie", "mdi:battery"),
-        (CONF_SHARED_FEEDER_PORTIONS, "s30d_manual_portions", "Distributeur · Portions réglées", "mdi:counter"),
-        (CONF_SHARED_FOUNTAIN_LEVEL, "fountain_water_level", "Fontaine · Niveau d'eau", "mdi:water"),
-        (CONF_SHARED_FOUNTAIN_LEAK, "fountain_leak", "Fontaine · Détection de fuite", "mdi:water-alert"),
-        (CONF_SHARED_FEEDER_BOWL_1, "s30d_bowl_1", "Distributeur · Bol 1", "mdi:bowl"),
-        (CONF_SHARED_FEEDER_BOWL_2, "s30d_bowl_2", "Distributeur · Bol 2", "mdi:bowl"),
+    for option_key, suffix, icon in (
+        (CONF_SHARED_FEEDER_REMAINING, "s30d_food_remaining", "mdi:food"),
+        (CONF_SHARED_FEEDER_BATTERY, "s30d_battery", "mdi:battery"),
+        (CONF_SHARED_FEEDER_PORTIONS, "s30d_manual_portions", "mdi:counter"),
+        (CONF_SHARED_FOUNTAIN_LEVEL, "fountain_water_level", "mdi:water"),
+        (CONF_SHARED_FOUNTAIN_LEAK, "fountain_leak", "mdi:water-alert"),
+        (CONF_SHARED_FEEDER_BOWL_1, "s30d_bowl_1", "mdi:bowl"),
+        (CONF_SHARED_FEEDER_BOWL_2, "s30d_bowl_2", "mdi:bowl"),
     ):
         source_entity = entry.options.get(option_key)
         if source_entity:
-            entities.append(PetLinkedEntitySensor(entry, source_entity, suffix, name, icon))
+            entities.append(PetLinkedEntitySensor(entry, source_entity, suffix, icon))
     async_add_entities(entities)
 
 
@@ -65,6 +65,7 @@ class PetBaseSensor(SensorEntity):
     def __init__(self, entry, pet, unique_suffix: str):
         self.entry, self.pet = entry, pet
         self._attr_unique_id = f"{entry.data['pet_id']}_{unique_suffix}"
+        self._attr_translation_key = unique_suffix
         self._attr_device_info = pet_device_info(entry.data)
 
     async def async_added_to_hass(self):
@@ -80,7 +81,6 @@ class PetBaseSensor(SensorEntity):
 
 
 class PetProfileSensor(PetBaseSensor):
-    _attr_name = "Profil"
     _attr_icon = "mdi:paw"
     _attr_entity_category = EntityCategory.DIAGNOSTIC
 
@@ -102,7 +102,9 @@ class PetProfileSensor(PetBaseSensor):
 class PetEventsSensor(PetBaseSensor):
     """Expose the complete event journal for the management dashboard."""
 
-    _attr_name = "Événements"
+    # Le journal grandit sans fin : il sert à la carte, pas à l'historique. Sans ça,
+    # Home Assistant le recopie en base puis avertit au-delà de 16 Ko.
+    _unrecorded_attributes = frozenset({"records"})
     _attr_icon = "mdi:clipboard-list"
 
     def __init__(self, entry, pet):
@@ -122,10 +124,9 @@ class PetEventsSensor(PetBaseSensor):
 
 
 class PetTotalSensor(PetBaseSensor):
-    def __init__(self, entry, pet, kind, name, unit):
+    def __init__(self, entry, pet, kind, unit):
         super().__init__(entry, pet, f"{kind}_latest")
         self.kind = kind
-        self._attr_name = name
         self._attr_native_unit_of_measurement = unit
         if kind == "weight":
             # Statistiques à long terme : courbe de poids sur plusieurs mois.
@@ -160,7 +161,6 @@ class PetTotalSensor(PetBaseSensor):
 
 
 class PetWalkSensor(PetBaseSensor):
-    _attr_name = "Promenade en cours"
     _attr_icon = "mdi:walk"
 
     def __init__(self, entry, pet):
@@ -181,7 +181,6 @@ class PetWalkSensor(PetBaseSensor):
 
 
 class PetWalkCountSensor(PetBaseSensor):
-    _attr_name = "Promenades aujourd'hui"
     _attr_icon = "mdi:calendar-check"
 
     def __init__(self, entry, pet):
@@ -248,7 +247,6 @@ class PetLastPottySensor(PetPeriodicSensor):
     def __init__(self, entry, pet, kind):
         super().__init__(entry, pet, f"last_{kind}")
         self.kind = kind
-        self._attr_name = "Dernier pipi" if kind == "pee" else "Dernier caca"
         self._attr_icon = "mdi:water" if kind == "pee" else "mdi:emoticon-poop"
 
     def _latest(self):
@@ -277,7 +275,6 @@ class PetLastPottySensor(PetPeriodicSensor):
 class PetWeeklyWalksSensor(PetPeriodicSensor):
     """Nombre de promenades sur 7 jours glissants, avec le bilan en attributs."""
 
-    _attr_name = "Promenades (7 jours)"
     _attr_icon = "mdi:chart-timeline-variant"
     _attr_native_unit_of_measurement = "promenades"
     _attr_state_class = SensorStateClass.MEASUREMENT
@@ -309,7 +306,6 @@ class PetWeeklyWalksSensor(PetPeriodicSensor):
 class PetWeeklyDistanceSensor(PetPeriodicSensor):
     """Distance parcourue en promenade sur 7 jours glissants."""
 
-    _attr_name = "Distance promenades (7 jours)"
     _attr_icon = "mdi:map-marker-distance"
     _attr_device_class = SensorDeviceClass.DISTANCE
     _attr_native_unit_of_measurement = "km"
@@ -336,7 +332,6 @@ class PetWeeklyDistanceSensor(PetPeriodicSensor):
 class PetNextCareSensor(PetPeriodicSensor):
     """Date du prochain soin à faire (non marqué comme fait)."""
 
-    _attr_name = "Prochain soin"
     _attr_icon = "mdi:calendar-heart"
     _attr_device_class = SensorDeviceClass.DATE
     _refresh_interval = timedelta(hours=1)
@@ -387,11 +382,11 @@ class PetLinkedEntitySensor(SensorEntity):
 
     _attr_has_entity_name = True
 
-    def __init__(self, entry, source_entity: str, suffix: str, name: str, icon: str):
+    def __init__(self, entry, source_entity: str, suffix: str, icon: str):
         self.source_entity = source_entity
         self.pet_id = entry.data["pet_id"]
         self._attr_unique_id = f"{entry.data['pet_id']}_{suffix}"
-        self._attr_name = name
+        self._attr_translation_key = suffix
         self._attr_icon = icon
         self._attr_device_info = pet_device_info(entry.data)
 

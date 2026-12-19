@@ -5,7 +5,7 @@
  * et uniquement si l'une des entités de l'animal a changé. Les formulaires
  * ouverts, la recherche et les sections dépliées sont ainsi conservés.
  */
-const PM_VERSION = "0.6.1";
+const PM_VERSION = "0.8.0";
 
 const TYPE_LABELS = {weight:"Poids", meal:"Repas", water:"Eau", health_event:"Soin", walk:"Promenade", pee:"Pipi", poop:"Caca"};
 const TYPE_ICONS = {weight:"⚖️", meal:"🍽️", water:"💧", health_event:"🩺", walk:"🐾", pee:"💦", poop:"💩"};
@@ -307,7 +307,7 @@ class PetManagerCard extends HTMLElement {
         <details id="devices-details"><summary id="devices-summary">Équipements connectés</summary><div class="devices" id="devices"></div></details>
 
         <section class="section">
-          <div class="section-head"><h3>Journal d'activité</h3><span class="muted" style="font-size:11px" id="count"></span></div>
+          <div class="section-head"><h3>Journal d'activité</h3><span class="muted" style="font-size:11px" id="count"></span><button class="small-btn" data-action="export">⇩ CSV</button></div>
           <div class="filters">
             <input id="search" type="search" placeholder="Rechercher dans le journal…">
             <select id="filter">
@@ -499,6 +499,29 @@ class PetManagerCard extends HTMLElement {
     more.textContent = `Afficher plus (${matching.length - visible.length} restante(s))`;
   }
 
+  /* Carnet en CSV (pour le vétérinaire) : sans position GPS. */
+  _exportCsv() {
+    const cell = v => {
+      let s = String(v ?? "").replace(/[\r\n]+/g, " ");
+      if (/^[=+\-@]/.test(s)) s = `'${s}`;  // un tableur ne doit pas l'exécuter
+      return /[;"]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+    };
+    const rows = [["Date", "Type", "Intitulé", "Valeur", "Unité", "Échéance", "Fait", "Durée (min)", "Distance (m)", "Pipi", "Caca", "Note"]];
+    (this._sorted || []).forEach(r => rows.push([
+      this.dateTime(r.created_at), TYPE_LABELS[r.type] || r.type, r.title,
+      typeof r.value === "number" ? String(r.value).replace(".", ",") : r.value, r.unit,
+      r.due_date ? this.date(r.due_date) : "", r.type === "health_event" ? (r.completed ? "oui" : "non") : "",
+      r.duration_seconds ? Math.round(r.duration_seconds / 60) : "", r.distance_m, r.pee_count, r.poop_count,
+      [r.description, r.note].filter(Boolean).join(" · "),
+    ]));
+    const blob = new Blob(["\ufeff" + rows.map(r => r.map(cell).join(";")).join("\r\n")], {type: "text/csv;charset=utf-8"});
+    const link = document.createElement("a");
+    link.href = URL.createObjectURL(blob);
+    link.download = `carnet-${this.config.pet_id}.csv`;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 10000);
+  }
+
   _filterEvents() {
     this._limit = PAGE_SIZE;
     if (this._sorted) this._renderEvents(this._sorted);
@@ -583,6 +606,7 @@ class PetManagerCard extends HTMLElement {
         break;
       }
       case "open-profile": this._openProfile(); break;
+      case "export": this._exportCsv(); break;
       case "more": this._limit += PAGE_SIZE; this._renderEvents(this._sorted || []); break;
       case "walk-start": await this._walkCall(btn, "start_walk", {}, "Impossible de démarrer", "Promenade démarrée"); break;
       case "walk-pee": await this._walkCall(btn, "log_potty", {potty_type: "pee"}, "Enregistrement impossible", "Pipi enregistré"); break;

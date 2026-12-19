@@ -286,6 +286,36 @@ update_profile:
       selector:
         text:
 
+get_events:
+  name: Lire le journal
+  description: Renvoie les événements du carnet, du plus récent au plus ancien.
+  fields:
+    pet_id:
+      required: true
+      selector:
+        text:
+    type:
+      description: Seulement ce type d'événement (tous par défaut).
+      selector:
+        select:
+          options:
+            - label: Poids
+              value: weight
+            - label: Repas
+              value: meal
+            - label: Eau
+              value: water
+            - label: Soins
+              value: health_event
+            - label: Promenades
+              value: walk
+    limit:
+      description: Nombre maximal d'événements renvoyés (50 par défaut).
+      selector:
+        number:
+          min: 1
+          max: 1000
+
 delete_profile:
   name: Supprimer un profil animal
   description: Supprime le profil, son historique et ses données locales.
