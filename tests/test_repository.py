@@ -28,7 +28,7 @@ class PetManagerRepositoryTests(unittest.TestCase):
     def test_manifest_version_domain_and_standards(self):
         manifest = json.loads((COMPONENT / "manifest.json").read_text(encoding="utf-8"))
         self.assertEqual(manifest["domain"], "pet_manager")
-        self.assertEqual(manifest["version"], "0.10.0")
+        self.assertEqual(manifest["version"], "0.10.1")
         self.assertIn("frontend", manifest.get("after_dependencies", []))
         self.assertIn("custom_components.pet_manager", manifest.get("loggers", []))
 

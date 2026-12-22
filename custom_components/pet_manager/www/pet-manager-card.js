@@ -6,7 +6,7 @@
  * - Interactive local Leaflet 1.9.4 walk map via pet_manager.get_walk_track
  * - Copyable & printable Veterinary Summary via pet_manager.export_summary
  */
-const PM_VERSION = "0.10.0";
+const PM_VERSION = "0.10.1";
 const PAGE_SIZE = 30;
 const LEAFLET_JS_URL = "/pet_manager/vendor/leaflet.js";
 const LEAFLET_CSS_URL = "/pet_manager/vendor/leaflet.css";
@@ -1158,6 +1158,8 @@ class PetManagerCard extends HTMLElement {
       this._map = map;
       L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
         maxZoom: 19,
+        // Sans en-tête Referer, OpenStreetMap renvoie une image « Access blocked ».
+        referrerPolicy: "strict-origin-when-cross-origin",
         attribution: "&copy; OpenStreetMap",
       }).addTo(map);
 
