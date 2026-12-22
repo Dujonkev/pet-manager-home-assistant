@@ -2,21 +2,29 @@
 
 Petite application Android (Java, sans dépendance externe) pour piloter Pet Manager depuis le téléphone :
 
-- choix de l'animal ;
-- photo de l'animal en en-tête : appui dessus pour l'ajouter, la changer ou la retirer (envoyée à Home Assistant, donc visible aussi sur la carte) ;
-- promenade : démarrer, **Pipi** / **Caca** avec la position GPS du téléphone, chrono, **distance en direct**, terminer ;
-- **file d'attente hors ligne** pour les actions de promenade et besoins en zone sans réseau (synchronisation automatique au retour du réseau) ;
-- poids, repas, eau et soins (**récurrence `repeat_days`** et bouton **« ✓ Fait »**) ;
-- résumé du jour, rappels de soins et journal (distance des promenades, appui long pour supprimer une entrée) ;
-- **sécurité & bande passante** : HTTPS obligatoire, jeton d'accès longue durée chiffré avec **Android Keystore (AES/GCM)** et synchronisation ciblée (`get_events` + entités de l'animal).
+![Aperçu de l'application](../docs/appli-android.png)
 
-Elle utilise l'API REST de Home Assistant avec un jeton d'accès longue durée et nécessite Pet Manager **0.8.0 ou plus**.
+- **Accueil** : animal et photo (appui dessus pour la changer), derniers besoins, promenade avec chrono et distance, **Pipi** / **Caca** avec la position GPS du téléphone, saisie rapide des repas, de l'eau, du poids et des soins ;
+- **Santé** : soins à faire ou en retard avec bouton **« Fait »**, récurrence (`repeat_days`), courbe de poids, carnet à partager avec le vétérinaire ;
+- **Stats** : promenades, distance, besoins, nourriture et eau sur 7 ou 30 jours ;
+- **Journal** : filtre par type, plan de chaque promenade, modification et suppression ;
+- **notification** pendant la promenade et **raccourcis** (appui long sur l'icône) ;
+- **hors ligne** : dernières données consultables, actions de promenade gardées et envoyées au retour du réseau (Home Assistant note alors l'heure de l'envoi) ;
+- **sécurité** : HTTPS obligatoire, jeton et copie locale chiffrés avec **Android Keystore (AES/GCM)**.
+
+Elle utilise l'API REST de Home Assistant avec un jeton d'accès longue durée et nécessite Pet Manager **0.9.0 ou plus**.
 
 ## Installation
 
 1. Téléchargez `PetManager-<version>.apk` sur le téléphone et ouvrez-le (autorisez l'installation depuis cette source si Android le demande).
 2. Au premier lancement, saisissez l'adresse **HTTPS** de Home Assistant et un jeton : **profil → Sécurité → Jetons d'accès longue durée → Créer un jeton**.
 3. Autorisez la localisation au premier « Pipi » ou « Caca » pour enregistrer la position du téléphone. Sans autorisation, Pet Manager utilise l'entité de position configurée dans l'intégration.
+
+## Plans et vie privée
+
+Le fond de carte des plans est téléchargé depuis [OpenStreetMap](https://www.openstreetmap.org/copyright), qui voit donc la zone affichée. Choisissez **Tracé seul** dans les réglages pour ne rien demander à ce site.
+
+Icônes : [Material Icons](https://github.com/google/material-design-icons) (licence Apache 2.0).
 
 ## Compilation
 

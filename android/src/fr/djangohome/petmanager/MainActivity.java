@@ -2,16 +2,23 @@ package fr.djangohome.petmanager;
 
 import android.Manifest;
 import android.app.Activity;
-import android.app.AlertDialog;
 import android.app.DatePickerDialog;
+import android.app.Notification;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
+import android.app.PendingIntent;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
+import android.content.pm.ShortcutInfo;
+import android.content.pm.ShortcutManager;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
-import android.graphics.Color;
+import android.graphics.BitmapShader;
+import android.graphics.Canvas;
 import android.graphics.Matrix;
-import android.graphics.Typeface;
+import android.graphics.Paint;
+import android.graphics.Shader;
 import android.graphics.drawable.GradientDrawable;
 import android.location.Location;
 import android.location.LocationListener;
@@ -29,19 +36,14 @@ import android.text.InputType;
 import android.text.TextUtils;
 import android.util.Base64;
 import android.util.Log;
-import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
-import android.view.ViewGroup;
-import android.widget.ArrayAdapter;
-import android.widget.Button;
+import android.view.WindowManager;
 import android.widget.EditText;
-import android.widget.FrameLayout;
 import android.widget.HorizontalScrollView;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
-import android.widget.Spinner;
 import android.widget.TextView;
 import android.widget.Toast;
 
@@ -59,11 +61,12 @@ import java.security.KeyStore;
 import java.time.Duration;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
+import java.time.Period;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
-import java.util.Calendar;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -71,6 +74,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -81,51 +85,60 @@ import javax.crypto.SecretKey;
 import javax.crypto.spec.GCMParameterSpec;
 
 /**
- * Pet Manager pour Android : pilote l'intégration Home Assistant « pet_manager »
- * (promenades, distance, besoins géolocalisés avec le GPS du téléphone, poids, repas,
- * eau, soins récurrents et file d'attente hors ligne).
+ * Pet Manager pour Android : pilote l'intégration Home Assistant « pet_manager ».
+ * Quatre onglets : accueil (promenade, saisies rapides), santé, statistiques et journal.
  */
 public class MainActivity extends Activity {
 
     private static final String TAG = "PetManager";
-
-    // Palette sombre proche de Home Assistant
-    private static final int BG = Color.parseColor("#0B0F14");
-    private static final int CARD = Color.parseColor("#161B22");
-    private static final int CARD_2 = Color.parseColor("#1F2630");
-    private static final int TEXT = Color.parseColor("#E6EDF3");
-    private static final int MUTED = Color.parseColor("#8B949E");
-    private static final int PRIMARY = Color.parseColor("#6EA8FE");
-    private static final int ON_PRIMARY = Color.parseColor("#0B0F14");
-    private static final int WARNING = Color.parseColor("#E6A23C");
-    private static final int ERROR = Color.parseColor("#EF5350");
-    private static final int SUCCESS = Color.parseColor("#4CAF50");
-
     private static final String DEFAULT_URL = "";
     private static final String KEY_ALIAS = "pet_manager_token_v1";
     private static final String PREF_TOKEN_LEGACY = "token";
     private static final String PREF_TOKEN_ENC = "token_enc";
     private static final String PREF_PET_CACHE = "cached_pet_entities";
+    private static final String PREF_LAST_DATA = "last_data_enc";
     private static final String PREF_OFFLINE_QUEUE = "offline_queue";
 
     private static final int REQ_LOCATION = 42;
     private static final int REQ_PHOTO = 43;
+    private static final int REQ_NOTIFICATIONS = 44;
     private static final long REFRESH_MS = 20_000;
+    private static final int FULL_LIMIT = 500;     // premier chargement, puis après chaque saisie
+    private static final int RECENT_LIMIT = 30;    // actualisation automatique
+    private static final int CACHED_RECORDS = 120; // gardés pour l'ouverture hors ligne
     private static final Locale FR = Locale.FRANCE;
+
+    private static final int HOME = 0, HEALTH = 1, STATS = 2, JOURNAL = 3;
+    private static final String[] TABS = {"Accueil", "Santé", "Stats", "Journal"};
+    private static final int[] TAB_ICONS = {R.drawable.ic_home, R.drawable.ic_favorite, R.drawable.ic_bar_chart, R.drawable.ic_list_alt};
+    private static final String[] CARE_KEYS = {"vaccine", "medication", "deworming", "antiparasitic", "vet_visit", "examination", "other"};
+    private static final String[] CARE_LABELS = {"Vaccin", "Médicament", "Vermifuge", "Antiparasitaire", "Vétérinaire", "Examen", "Autre"};
+    private static final String[] FILTER_KEYS = {"", "walk", "meal", "water", "weight", "health_event"};
+    private static final String[] FILTER_LABELS = {"Tout", "Promenades", "Repas", "Eau", "Poids", "Soins"};
 
     private final ExecutorService io = Executors.newSingleThreadExecutor();
     private final Handler ui = new Handler(Looper.getMainLooper());
     private final Object queueLock = new Object();
 
     private SharedPreferences prefs;
+    private Kit k;
+    private ScrollView scroll;
     private LinearLayout content;
+    private LinearLayout navBar;
     private TextView statusLine;
     private TextView walkTimer;
     private final List<Pet> pets = new ArrayList<>();
     private String lastSignature = "";
+    private int tab = HOME;
+    private int statDays = 7;
+    private int filter = 0;
+    private int journalLimit = 40;
     private boolean busy = false;
     private boolean resumed = false;
+    private boolean fromCache = false;
     private Runnable pendingLocationAction;
+    private String pendingCommand;
+    private String pendingCommandPet;
     // Photos des animaux : URL -> image déjà chargée (null = échec, on n'insiste pas).
     private final Map<String, Bitmap> photos = new HashMap<>();
     private final Set<String> photosLoading = new HashSet<>();
@@ -133,9 +146,10 @@ public class MainActivity extends Activity {
     private String photoPetId;
 
     static class Pet {
-        String id, name, species, breed, photo = "";
+        String id, name, species, breed, photo = "", birthDate = "";
         String profileEntityId, walkEntityId;
         JSONArray records = new JSONArray();
+        int total = -1;
         boolean hasWalkSensor, walkActive;
         String walkStartedAt;
         double walkDistanceM;
@@ -155,40 +169,65 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onCreate(Bundle state) {
-        super.onCreate(state);
         prefs = getSharedPreferences("pet_manager", MODE_PRIVATE);
-        getWindow().setStatusBarColor(BG);
-        getWindow().setNavigationBarColor(BG);
-
-        FrameLayout frame = new FrameLayout(this);
-        frame.setBackgroundColor(BG);
-        ScrollView scroll = new ScrollView(this);
-        scroll.setFillViewport(true);
-        LinearLayout page = vertical();
-        page.setPadding(dp(16), dp(20), dp(16), dp(32));
-        scroll.addView(page);
-        frame.addView(scroll);
-        setContentView(frame);
-
-        // En-tête
-        LinearLayout header = horizontal();
-        header.setGravity(Gravity.CENTER_VERTICAL);
-        TextView title = text("🐾 Pet Manager", 22, TEXT, true);
-        header.addView(title, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
-        header.addView(iconButton("⟳", v -> refresh(true)));
-        header.addView(iconButton("⚙", v -> showSettings(false)));
-        page.addView(header);
-
-        statusLine = text("", 13, MUTED, false);
-        statusLine.setPadding(0, dp(6), 0, dp(6));
-        page.addView(statusLine);
-
-        content = vertical();
-        page.addView(content);
-
-        if (url().isEmpty() || token().isEmpty()) {
-            showSettings(true);
+        boolean dark = Kit.isDark(this, prefs);
+        setTheme(dark ? android.R.style.Theme_Material_NoActionBar : android.R.style.Theme_Material_Light_NoActionBar);
+        super.onCreate(state);
+        k = new Kit(this, dark);
+        if (state != null) {
+            tab = state.getInt("tab", HOME);
+            statDays = state.getInt("statDays", 7);
+            photoPetId = state.getString("photoPetId");
         }
+
+        LinearLayout root = k.vertical();
+        root.setBackgroundColor(k.bg);
+        LinearLayout header = k.horizontal();
+        header.setPadding(k.dp(20), k.dp(8), k.dp(8), k.dp(8));
+        LinearLayout titles = k.vertical();
+        titles.addView(k.text("Pet Manager", 23, k.text, true));
+        statusLine = k.text("", 13, k.muted, false);
+        statusLine.setMaxLines(2);
+        titles.addView(statusLine);
+        header.addView(titles, Kit.weight());
+        header.addView(k.iconButton(R.drawable.ic_refresh, "Actualiser", k.text, () -> refresh(true)));
+        header.addView(k.iconButton(R.drawable.ic_settings, "Réglages", k.text, () -> showSettings(false)));
+        root.addView(header, Kit.fill());
+
+        scroll = new ScrollView(this);
+        scroll.setVerticalScrollBarEnabled(false);
+        content = k.vertical();
+        content.setPadding(k.dp(16), k.dp(4), k.dp(16), k.dp(24));
+        scroll.addView(content);
+        root.addView(scroll, new LinearLayout.LayoutParams(Kit.FILL, 0, 1));
+
+        navBar = k.horizontal();
+        navBar.setPadding(k.dp(8), k.dp(2), k.dp(8), k.dp(2));
+        root.addView(k.divider());
+        root.addView(navBar, Kit.fill());
+        setContentView(root);
+        k.edgeToEdge(getWindow(), root);
+
+        // Rouvrir l'appli depuis les applis récentes ne rejoue pas l'ancien ordre.
+        if (state == null && (getIntent().getFlags() & Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) == 0) readCommand(getIntent());
+        render(true);
+        if (url().isEmpty() || token().isEmpty()) showSettings(true);
+        else loadLastData();
+    }
+
+    @Override
+    protected void onSaveInstanceState(Bundle out) {
+        super.onSaveInstanceState(out);
+        out.putInt("tab", tab);
+        out.putInt("statDays", statDays);
+        out.putString("photoPetId", photoPetId);
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        readCommand(intent);
     }
 
     @Override
@@ -214,6 +253,13 @@ public class MainActivity extends Activity {
         io.shutdownNow();
     }
 
+    @Override
+    @SuppressWarnings("deprecation")
+    public void onBackPressed() {
+        if (tab != HOME) selectTab(HOME);
+        else super.onBackPressed();
+    }
+
     private final Runnable autoRefresh = new Runnable() {
         @Override public void run() {
             if (!resumed) return;
@@ -232,6 +278,100 @@ public class MainActivity extends Activity {
             ui.postDelayed(this, 1000);
         }
     };
+
+    // ------------------------------------------------------------------ raccourcis et notification
+
+    /**
+     * Ordre reçu d'un raccourci ou de la notification de promenade. La clé tirée au hasard
+     * à l'installation empêche une autre appli d'enregistrer quelque chose à notre place.
+     */
+    private void readCommand(Intent intent) {
+        if (intent == null || !commandKey().equals(intent.getStringExtra("key"))) return;
+        pendingCommand = intent.getStringExtra("do");
+        pendingCommandPet = intent.getStringExtra("pet");
+        intent.removeExtra("key");
+    }
+
+    private String commandKey() {
+        String key = prefs.getString("command_key", "");
+        if (key.isEmpty()) {
+            key = UUID.randomUUID().toString();
+            prefs.edit().putString("command_key", key).apply();
+        }
+        return key;
+    }
+
+    private Intent commandIntent(String what, String petId) {
+        return new Intent(this, MainActivity.class).setAction("fr.djangohome.petmanager." + what)
+                .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP)
+                .putExtra("do", what).putExtra("pet", petId).putExtra("key", commandKey());
+    }
+
+    private void runPendingCommand() {
+        String what = pendingCommand;
+        if (what == null || pets.isEmpty()) return;
+        pendingCommand = null;
+        if (pendingCommandPet != null) {
+            for (Pet p : pets) if (p.id.equals(pendingCommandPet)) prefs.edit().putString("pet", p.id).apply();
+        }
+        tab = HOME;
+        render(true);
+        Pet p = current();
+        if ("walk".equals(what)) {
+            if (p.walkActive) toast("Promenade déjà en cours");
+            else startWalk();
+        } else if ("pee".equals(what) || "poop".equals(what)) logPotty(what);
+    }
+
+    /** Raccourcis de l'icône (appui long) : promenade, pipi et caca de l'animal choisi. */
+    private void updateShortcuts() {
+        Pet p = current();
+        ShortcutManager sm = getSystemService(ShortcutManager.class);
+        if (p == null || sm == null || p.id.equals(prefs.getString("shortcut_pet", ""))) return;
+        String[][] all = {{"walk", "Promenade"}, {"pee", "Pipi"}, {"poop", "Caca"}};
+        int[] icons = {R.drawable.ic_directions_walk, R.drawable.ic_water_drop, R.drawable.ic_pets};
+        List<ShortcutInfo> list = new ArrayList<>();
+        for (int i = 0; i < all.length; i++) {
+            list.add(new ShortcutInfo.Builder(this, all[i][0]).setShortLabel(all[i][1])
+                    .setLongLabel(all[i][1] + " · " + p.name)
+                    .setIcon(k.launcherIcon(icons[i], 0xFF0B7A8C))
+                    .setIntent(commandIntent(all[i][0], p.id)).setRank(i).build());
+        }
+        try {
+            sm.setDynamicShortcuts(list);
+            prefs.edit().putString("shortcut_pet", p.id).apply();
+        } catch (Exception e) { Log.w(TAG, "Raccourcis non mis à jour", e); }
+    }
+
+    /** Notification pendant une promenade : chrono et boutons Pipi / Caca sans chercher l'appli. */
+    private void updateNotification() {
+        NotificationManager nm = getSystemService(NotificationManager.class);
+        if (nm == null) return;
+        for (int i = 0; i < pets.size(); i++) {
+            Pet p = pets.get(i);
+            String tagName = "walk_" + p.id;
+            OffsetDateTime start = parseDateTime(p.walkStartedAt);
+            if (!p.walkActive || start == null) { nm.cancel(tagName, 1); continue; }
+            nm.createNotificationChannel(new NotificationChannel("walk", "Promenade en cours", NotificationManager.IMPORTANCE_LOW));
+            Notification.Builder b = new Notification.Builder(this, "walk")
+                    .setSmallIcon(R.drawable.ic_pets)
+                    .setColor(0xFF0B7A8C)
+                    .setContentTitle("Promenade de " + p.name)
+                    .setContentText("Touche Pipi ou Caca pour l'enregistrer ici")
+                    .setWhen(start.toInstant().toEpochMilli()).setShowWhen(true).setUsesChronometer(true)
+                    .setOngoing(true).setOnlyAlertOnce(true)
+                    .setTimeoutAfter(6 * 3600_000L)
+                    .setContentIntent(command(i * 10, "open", p.id))
+                    .addAction(new Notification.Action.Builder(null, "💧 Pipi", command(i * 10 + 1, "pee", p.id)).build())
+                    .addAction(new Notification.Action.Builder(null, "💩 Caca", command(i * 10 + 2, "poop", p.id)).build());
+            nm.notify(tagName, 1, b.build());
+        }
+    }
+
+    private PendingIntent command(int code, String what, String petId) {
+        return PendingIntent.getActivity(this, code, commandIntent(what, petId),
+                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+    }
 
     // ------------------------------------------------------------------ sécurité (Keystore AES/GCM)
 
@@ -401,6 +541,61 @@ public class MainActivity extends Activity {
         return sent;
     }
 
+    // ------------------------------------------------------------------ dernières données, pour l'ouverture hors ligne
+
+    private void saveLastData(List<Pet> list) {
+        try {
+            JSONArray arr = new JSONArray();
+            for (Pet p : list) {
+                JSONArray recent = new JSONArray();
+                for (int i = 0; i < Math.min(CACHED_RECORDS, p.records.length()); i++) recent.put(p.records.opt(i));
+                arr.put(new JSONObject().put("id", p.id).put("name", p.name).put("species", p.species)
+                        .put("breed", p.breed).put("photo", p.photo).put("birth_date", p.birthDate)
+                        .put("profile", p.profileEntityId).put("walk", p.walkEntityId)
+                        .put("has_walk", p.hasWalkSensor).put("active", p.walkActive)
+                        .put("started_at", p.walkStartedAt).put("distance_m", p.walkDistanceM)
+                        .put("events", p.walkEvents).put("records", recent));
+            }
+            prefs.edit().putString(PREF_LAST_DATA, encryptToken(arr.toString())).apply();
+        } catch (Exception e) { Log.w(TAG, "Copie locale non enregistrée", e); }
+    }
+
+    private void loadLastData() {
+        io.execute(() -> {
+            String saved = prefs.getString(PREF_LAST_DATA, "");
+            if (saved.isEmpty()) return;
+            List<Pet> list = new ArrayList<>();
+            try {
+                JSONArray arr = new JSONArray(decryptToken(saved));
+                for (int i = 0; i < arr.length(); i++) {
+                    JSONObject o = arr.getJSONObject(i);
+                    Pet p = new Pet();
+                    p.id = o.getString("id");
+                    p.name = o.optString("name", p.id);
+                    p.species = o.optString("species");
+                    p.breed = o.optString("breed");
+                    p.photo = o.optString("photo");
+                    p.birthDate = o.optString("birth_date");
+                    p.profileEntityId = o.optString("profile");
+                    p.walkEntityId = o.optString("walk");
+                    p.hasWalkSensor = o.optBoolean("has_walk");
+                    p.walkActive = o.optBoolean("active");
+                    p.walkStartedAt = o.isNull("started_at") ? null : o.optString("started_at", null);
+                    p.walkDistanceM = o.optDouble("distance_m", 0);
+                    if (o.optJSONArray("events") != null) p.walkEvents = o.optJSONArray("events");
+                    if (o.optJSONArray("records") != null) p.records = o.optJSONArray("records");
+                    list.add(p);
+                }
+            } catch (Exception e) { return; }
+            ui.post(() -> {
+                if (!pets.isEmpty()) return;
+                fromCache = true;
+                pets.addAll(list);
+                render(true);
+            });
+        });
+    }
+
     // ------------------------------------------------------------------ réseau ciblé
 
     private String http(String method, String path, JSONObject body) throws Exception {
@@ -482,12 +677,12 @@ public class MainActivity extends Activity {
         List<Pet> result = parseDiscovery(states);
         savePetIndex(result);
         for (Pet p : result) {
-            p.records = fetchEvents(p.id);
+            fetchEvents(p, null);
         }
         return result;
     }
 
-    private List<Pet> fetchPetsTargeted(List<Pet> index) throws Exception {
+    private List<Pet> fetchPetsTargeted(List<Pet> index, Map<String, Pet> known) throws Exception {
         List<Pet> result = new ArrayList<>();
         for (Pet ref : index) {
             if (ref.profileEntityId == null || ref.profileEntityId.isEmpty()) {
@@ -515,25 +710,39 @@ public class MainActivity extends Activity {
                     throw he;
                 }
             }
-            p.records = fetchEvents(p.id);
+            fetchEvents(p, known.get(p.id));
             result.add(p);
         }
         Collections.sort(result, (x, y) -> x.name.compareToIgnoreCase(y.name));
         return result;
     }
 
-    private JSONArray fetchEvents(String petId) throws Exception {
-        JSONObject req = new JSONObject()
-                .put("pet_id", petId)
-                .put("limit", 100);
-        String raw = http("POST", "/api/services/pet_manager/get_events?return_response", req);
-        JSONObject json = new JSONObject(raw);
-        JSONObject resp = json.optJSONObject("service_response");
-        if (resp != null && resp.optJSONArray("events") != null) {
-            return resp.optJSONArray("events");
+    /** Journal complet, ou seulement ses dernières lignes ajoutées à ce qu'on a déjà. */
+    private void fetchEvents(Pet p, Pet known) throws Exception {
+        if (known != null && known.total >= 0) {
+            JSONObject got = events(p.id, RECENT_LIMIT);
+            JSONArray fresh = got.optJSONArray("events");
+            int total = got.optInt("total", -1);
+            if (fresh != null && total == known.total && fresh.length() > 0) {
+                // Même nombre de lignes : seules les plus récentes ont pu être modifiées.
+                JSONArray merged = new JSONArray(fresh.toString());
+                for (int i = fresh.length(); i < known.records.length(); i++) merged.put(known.records.opt(i));
+                p.records = merged;
+                p.total = total;
+                return;
+            }
         }
-        JSONArray direct = json.optJSONArray("events");
-        return direct != null ? direct : new JSONArray();
+        JSONObject got = events(p.id, FULL_LIMIT);
+        JSONArray list = got.optJSONArray("events");
+        p.records = list != null ? list : new JSONArray();
+        p.total = got.optInt("total", p.records.length());
+    }
+
+    private JSONObject events(String petId, int limit) throws Exception {
+        JSONObject json = new JSONObject(http("POST", "/api/services/pet_manager/get_events?return_response",
+                new JSONObject().put("pet_id", petId).put("limit", limit)));
+        JSONObject resp = json.optJSONObject("service_response");
+        return resp != null ? resp : json;
     }
 
     private static void applyProfileState(Pet p, JSONObject stateObj) {
@@ -544,6 +753,7 @@ public class MainActivity extends Activity {
             p.species = a.optString("species", "");
             p.breed = a.isNull("breed") ? "" : a.optString("breed", "");
             p.photo = a.isNull("photo") ? "" : a.optString("photo", "").trim();
+            p.birthDate = a.isNull("birth_date") ? "" : a.optString("birth_date", "").trim();
         } else {
             p.species = "";
             p.breed = "";
@@ -596,34 +806,42 @@ public class MainActivity extends Activity {
         return result;
     }
 
-    private void refresh(boolean manual) {
+    private void refresh(boolean manual) { refresh(manual, manual); }
+
+    private void refresh(boolean manual, boolean full) {
         if (url().isEmpty() || token().isEmpty()) return;
-        if (manual) setStatus("Actualisation…", MUTED);
+        if (manual) setStatus("Actualisation…", k.muted);
+        Map<String, Pet> known = new HashMap<>();
+        if (!full && !fromCache) for (Pet p : pets) known.put(p.id, p);
+        if (io.isShutdown()) return;
         io.execute(() -> {
             int flushed = flushOfflineQueueLocked();
             try {
                 List<Pet> cached = loadCachedPetIndex();
                 List<Pet> found = (manual || cached.isEmpty())
                         ? discoverPets()
-                        : fetchPetsTargeted(cached);
+                        : fetchPetsTargeted(cached, known);
+                saveLastData(found);
                 ui.post(() -> {
+                    if (isDestroyed()) return;
+                    fromCache = false;
                     pets.clear();
                     pets.addAll(found);
-                    if (flushed > 0) {
-                        toast(flushed + " action(s) hors ligne synchronisée(s)");
-                    }
-                    if (pets.isEmpty()) {
-                        setStatus("Aucun animal Pet Manager trouvé dans Home Assistant.", WARNING);
-                    } else {
-                        String qSuffix = queueSize() > 0 ? " · ⏳ " + queueSize() + " en attente" : "";
-                        setStatus("À jour · " + ZonedDateTime.now().format(DateTimeFormatter.ofPattern("HH:mm:ss")) + qSuffix, MUTED);
-                    }
+                    if (flushed > 0) toast(flushed > 1 ? flushed + " actions hors ligne envoyées" : "Action hors ligne envoyée");
+                    if (pets.isEmpty()) setStatus("Aucun animal trouvé dans Home Assistant", k.warn);
+                    else setStatus("À jour · " + ZonedDateTime.now().format(DateTimeFormatter.ofPattern("HH:mm")), k.muted);
                     render(manual || flushed > 0);
+                    updateShortcuts();
+                    updateNotification();
+                    runPendingCommand();
                 });
             } catch (Exception e) {
                 ui.post(() -> {
-                    setStatus("Connexion impossible : " + e.getMessage(), ERROR);
-                    render(true);
+                    if (isDestroyed()) return;
+                    boolean offline = e instanceof IOException;
+                    setStatus(offline ? "Hors ligne · dernières données connues" : e.getMessage(), offline ? k.warn : k.bad);
+                    render(false);
+                    if (offline) runPendingCommand();
                 });
             }
         });
@@ -631,44 +849,71 @@ public class MainActivity extends Activity {
 
     private void callService(String service, JSONObject data, String success) {
         Pet p = current();
-        if (p == null) return;
+        if (p != null) callService(p.id, service, data, success, null);
+    }
+
+    private void callService(String petId, String service, JSONObject data, String success, Runnable then) {
         busy = true;
-        setStatus("Envoi…", MUTED);
+        setStatus("Envoi…", k.muted);
         io.execute(() -> {
             try {
-                data.put("pet_id", p.id);
+                data.put("pet_id", petId);
                 http("POST", "/api/services/pet_manager/" + service, data);
                 ui.post(() -> {
                     busy = false;
+                    if (isDestroyed()) return;
                     toast(success);
-                    refresh(false);
+                    if (then != null) then.run();
+                    else refresh(false, true);
                 });
             } catch (IOException networkErr) {
-                if (isQueueableWalkAction(service)) {
-                    int total = enqueueOfflineAction(service, data, success);
-                    ui.post(() -> {
-                        busy = false;
-                        setStatus("Hors ligne · " + total + " action(s) en file d'attente", WARNING);
-                        toast("Hors ligne : action mise en file d'attente (" + total + ")");
+                boolean queued = isQueueableWalkAction(service);
+                int total = queued ? enqueueOfflineAction(service, data, success) : 0;
+                ui.post(() -> {
+                    busy = false;
+                    if (isDestroyed()) return;
+                    if (queued) {
+                        applyOffline(petId, service, data);
+                        saveLastData(pets);
+                        setStatus("Hors ligne · " + total + waiting(total), k.warn);
+                        toast("Hors ligne : action gardée pour plus tard");
                         render(true);
-                    });
-                } else {
-                    ui.post(() -> {
-                        busy = false;
-                        setStatus("Réseau indisponible : " + networkErr.getMessage(), ERROR);
-                        toast("Réseau indisponible");
-                        render(true);
-                    });
-                }
+                        updateNotification();
+                        if (then != null) then.run();
+                    } else {
+                        setStatus("Pas de réseau : rien n'a été enregistré", k.bad);
+                        toast("Pas de réseau : réessaie plus tard");
+                    }
+                });
             } catch (Exception e) {
                 ui.post(() -> {
                     busy = false;
-                    setStatus(e.getMessage(), ERROR);
+                    if (isDestroyed()) return;
+                    setStatus(e.getMessage(), k.bad);
                     toast(e.getMessage());
-                    render(true);
                 });
             }
         });
+    }
+
+    /** Montre tout de suite l'effet d'une action gardée hors ligne. */
+    private void applyOffline(String petId, String service, JSONObject data) {
+        for (Pet p : pets) {
+            if (!p.id.equals(petId)) continue;
+            if ("start_walk".equals(service)) {
+                p.walkActive = true;
+                p.walkStartedAt = OffsetDateTime.now().toString();
+                p.walkDistanceM = 0;
+                p.walkEvents = new JSONArray();
+            } else if ("end_walk".equals(service)) {
+                p.walkActive = false;
+            } else if ("log_potty".equals(service)) {
+                try {
+                    p.walkEvents.put(new JSONObject().put("type", data.optString("potty_type"))
+                            .put("created_at", OffsetDateTime.now().toString()));
+                } catch (Exception ignored) { }
+            }
+        }
     }
 
     // ------------------------------------------------------------------ affichage
@@ -682,308 +927,567 @@ public class MainActivity extends Activity {
 
     private String signature() {
         StringBuilder sb = new StringBuilder(prefs.getString("pet", ""));
-        sb.append('#').append(queueSize());
+        sb.append('#').append(queueSize()).append('#').append(tab);
         for (Pet p : pets) {
-            sb.append('|').append(p.id).append(p.name).append(p.photo).append(p.walkActive).append(p.walkStartedAt)
-              .append(Math.round(p.walkDistanceM))
+            sb.append('|').append(p.id).append(p.name).append(p.breed).append(p.birthDate).append(p.photo)
+              .append(p.walkActive).append(p.walkStartedAt).append(Math.round(p.walkDistanceM))
               .append(p.walkEvents.length()).append(p.records.toString().hashCode());
         }
         sb.append(photoVersion);
-        sb.append(LocalDate.now());
+        // « il y a 5 min » reste juste sans tout redessiner à chaque passage.
+        sb.append(System.currentTimeMillis() / 60_000);
         return sb.toString();
+    }
+
+    private void selectTab(int index) {
+        tab = index;
+        journalLimit = 40;
+        scroll.scrollTo(0, 0);
+        render(true);
     }
 
     private void render(boolean force) {
         String sig = signature();
         if (!force && sig.equals(lastSignature)) return;
         lastSignature = sig;
+        int y = scroll.getScrollY();
         content.removeAllViews();
         walkTimer = null;
+        k.nav(navBar, TAB_ICONS, TABS, tab, this::selectTab);
 
-        int pendingOffline = queueSize();
-        if (pendingOffline > 0) {
-            LinearLayout banner = card();
-            banner.setBackground(round(CARD_2, 14));
-            LinearLayout row = horizontal();
-            row.setGravity(Gravity.CENTER_VERTICAL);
-            row.addView(
-                    text("⏳ " + pendingOffline + " action(s) en attente de réseau", 13, WARNING, true),
-                    new LinearLayout.LayoutParams(0, -2, 1));
-            Button retry = smallActionButton("↻ Envoyer", v -> refresh(false));
-            row.addView(retry);
-            banner.addView(row);
-            content.addView(banner);
-            space(10);
+        int waiting = queueSize();
+        if (waiting > 0) {
+            LinearLayout banner = k.horizontal();
+            banner.setPadding(k.dp(14), k.dp(10), k.dp(10), k.dp(10));
+            banner.setBackground(k.round(Kit.alpha(k.warn, 0x26), 18));
+            LinearLayout col = k.vertical();
+            col.addView(k.text(waiting + waiting(waiting) + " de réseau", 14, k.text, true));
+            col.addView(k.text("Home Assistant notera l'heure de l'envoi.", 12.5f, k.muted, false));
+            banner.addView(col, Kit.weight());
+            banner.addView(k.small("Envoyer", k.warn, () -> refresh(false, true)));
+            content.addView(banner, Kit.fill());
+            space(12);
         }
 
         Pet p = current();
-        if (p == null) return;
-
-        // Choix de l'animal
+        if (p == null) {
+            boolean ready = !url().isEmpty() && !token().isEmpty();
+            content.addView(k.empty(R.drawable.ic_pets, ready ? "Aucun animal pour l'instant" : "Bienvenue",
+                    ready ? "Ajoute un animal avec l'intégration Pet Manager dans Home Assistant, puis actualise."
+                          : "Connecte l'appli à ton Home Assistant dans les réglages."), Kit.fill());
+            return;
+        }
         if (pets.size() > 1) {
-            HorizontalScrollView hs = new HorizontalScrollView(this);
-            hs.setHorizontalScrollBarEnabled(false);
-            LinearLayout row = horizontal();
-            for (Pet other : pets) {
-                boolean sel = other.id.equals(p.id);
-                Button b = pill(emoji(other.species) + " " + other.name, sel);
-                b.setOnClickListener(v -> {
-                    prefs.edit().putString("pet", other.id).apply();
-                    render(true);
-                });
-                LinearLayout.LayoutParams lp = wrap();
-                lp.rightMargin = dp(8);
-                row.addView(b, lp);
-            }
-            hs.addView(row);
-            content.addView(hs);
-            space(10);
+            content.addView(petPicker(p));
+            space(12);
+        }
+        switch (tab) {
+            case HEALTH: renderHealth(p); break;
+            case STATS: renderStats(p); break;
+            case JOURNAL: renderJournal(p); break;
+            default: renderHome(p);
+        }
+        scroll.post(() -> scroll.scrollTo(0, y));
+    }
+
+    private View petPicker(Pet selected) {
+        HorizontalScrollView hs = new HorizontalScrollView(this);
+        hs.setHorizontalScrollBarEnabled(false);
+        LinearLayout row = k.horizontal();
+        for (Pet p : pets) {
+            boolean on = p.id.equals(selected.id);
+            LinearLayout chip = k.horizontal();
+            chip.setPadding(k.dp(6), k.dp(6), k.dp(16), k.dp(6));
+            chip.setBackground(k.ripple(on ? k.outlined(k.accentSoft, 26, k.accent) : k.dark ? k.round(k.surface, 26)
+                    : k.outlined(k.surface, 26, k.line), 26, k.accent));
+            chip.addView(avatar(p, 36));
+            TextView name = k.text(p.name, 15, k.text, on);
+            name.setPadding(k.dp(10), 0, 0, 0);
+            chip.addView(name);
+            k.tap(chip, p.name, () -> {
+                prefs.edit().putString("pet", p.id).apply();
+                render(true);
+                updateShortcuts();
+            });
+            chip.setSelected(on);
+            LinearLayout.LayoutParams lp = Kit.wrap();
+            lp.rightMargin = k.dp(8);
+            row.addView(chip, lp);
+        }
+        hs.addView(row);
+        return hs;
+    }
+
+    // ------------------------------------------------------------------ onglet Accueil
+
+    private void renderHome(Pet p) {
+        LocalDate today = LocalDate.now();
+        LinearLayout profile = k.card();
+        LinearLayout top = k.horizontal();
+        View photo = avatar(p, 84);
+        k.tap(photo, "Photo de " + p.name, () -> photoMenu(p));
+        top.addView(photo);
+        LinearLayout who = k.vertical();
+        who.setPadding(k.dp(16), 0, 0, 0);
+        who.addView(k.text(p.name, 25, k.text, true));
+        String kind = p.breed.isEmpty() ? speciesLabel(p.species) : p.breed;
+        String age = age(p.birthDate);
+        who.addView(k.text(kind + (age.isEmpty() ? "" : " · " + age), 14.5f, k.muted, false));
+        top.addView(who, Kit.weight());
+        top.addView(k.iconButton(R.drawable.ic_edit, "Modifier le profil", k.muted, () -> profileSheet(p)));
+        profile.addView(top);
+        String pee = lastPotty(p, "pee"), poop = lastPotty(p, "poop"), out = lastWalk(p);
+        if (pee != null || poop != null || out != null) {
+            k.space(profile, 14);
+            profile.addView(k.divider());
+            k.space(profile, 12);
+            profile.addView(k.row(since(out, "Sortie"), since(pee, "Pipi"), since(poop, "Caca")), Kit.fill());
+        }
+        content.addView(profile, Kit.fill());
+        space(12);
+
+        List<JSONObject> care = pendingCare(p);
+        int late = 0;
+        for (JSONObject r : care) if (isLate(r)) late++;
+        if (late > 0) {
+            LinearLayout alert = k.horizontal();
+            alert.setPadding(k.dp(14), k.dp(12), k.dp(12), k.dp(12));
+            alert.setBackground(k.ripple(k.round(Kit.alpha(k.bad, 0x22), 18), 18, k.bad));
+            alert.addView(k.icon(R.drawable.ic_warning, 22, k.bad));
+            TextView t = k.text(late == 1 ? "1 soin en retard" : late + " soins en retard", 15, k.text, true);
+            t.setPadding(k.dp(12), 0, 0, 0);
+            alert.addView(t, Kit.weight());
+            alert.addView(k.icon(R.drawable.ic_arrow_forward_ios, 15, k.bad));
+            k.tap(alert, "Voir les soins en retard", () -> selectTab(HEALTH));
+            content.addView(alert, Kit.fill());
+            space(12);
         }
 
-        // Profil
-        LinearLayout hero = card();
-        LinearLayout heroRow = horizontal();
-        heroRow.setGravity(Gravity.CENTER_VERTICAL);
-        View avatar = avatar(p, 72);
-        avatar.setOnClickListener(v -> photoMenu(p));
-        heroRow.addView(avatar);
-        LinearLayout heroText = vertical();
-        heroText.setPadding(dp(14), 0, 0, 0);
-        heroText.addView(text(p.name, 24, TEXT, true));
-        String sub = speciesLabel(p.species) + (p.breed.isEmpty() ? "" : " · " + p.breed);
-        heroText.addView(text(sub, 14, MUTED, false));
-        heroRow.addView(heroText, new LinearLayout.LayoutParams(0, -2, 1));
-        hero.addView(heroRow);
-        content.addView(hero);
-        space(10);
+        // Un chat sans promenade : la carte passe après les saisies du quotidien.
+        boolean walks = p.walkActive || !"cat".equals(p.species) || lastWalk(p) != null;
+        if (walks) content.addView(walkCard(p), Kit.fill());
 
-        // Statistiques du jour
+        content.addView(k.section("Noter", null, null));
+        content.addView(k.row(
+                action(R.drawable.ic_restaurant, "Repas", () -> numberSheet(p, "Repas", "g", "log_meal", "amount_g", "meal")),
+                action(R.drawable.ic_water_drop, "Eau", () -> numberSheet(p, "Eau", "ml", "log_water", "amount_ml", "water")),
+                action(R.drawable.ic_monitor_weight, "Poids", () -> numberSheet(p, "Poids", "kg", "log_weight", "weight_kg", "weight")),
+                action(R.drawable.ic_medical_services, "Soin", () -> careSheet(p))), Kit.fill());
+
+        double food = 0, water = 0;
+        long seconds = 0;
+        int meals = 0, count = 0;
+        for (JSONObject r : records(p)) {
+            if (!today.equals(localDate(r.optString("created_at")))) continue;
+            String type = r.optString("type");
+            if ("meal".equals(type)) { meals++; food += r.optDouble("value", 0); }
+            if ("water".equals(type)) water += r.optDouble("value", 0);
+            if ("walk".equals(type)) { count++; seconds += r.optLong("duration_seconds"); }
+        }
+        content.addView(k.section("Aujourd'hui", "Statistiques", () -> selectTab(STATS)));
+        content.addView(k.row(
+                k.stat(R.drawable.ic_directions_walk, count == 0 ? "0" : duration(seconds), count > 1 ? count + " sorties" : count + " sortie", k.accent),
+                k.stat(R.drawable.ic_restaurant, number(food) + " g", meals + " repas", k.warn),
+                k.stat(R.drawable.ic_water_drop, number(water) + " ml", "d'eau", k.good)), Kit.fill());
+
+        if (!care.isEmpty()) {
+            content.addView(k.section("Prochain soin", "Tout voir", () -> selectTab(HEALTH)));
+            LinearLayout c = k.card();
+            c.addView(careRow(p, care.get(0)));
+            content.addView(c, Kit.fill());
+        }
+        if (!walks) {
+            space(16);
+            content.addView(walkCard(p), Kit.fill());
+        }
+    }
+
+    private View since(String when, String label) {
+        LinearLayout c = k.vertical();
+        c.addView(k.text(when == null ? "—" : ago(when), 15, k.text, true));
+        c.addView(k.text(label, 12.5f, k.muted, false));
+        return c;
+    }
+
+    private View action(int icon, String label, Runnable click) {
+        LinearLayout c = k.vertical();
+        c.setGravity(Gravity.CENTER);
+        c.setPadding(0, k.dp(14), 0, k.dp(12));
+        c.setBackground(k.ripple(k.dark ? k.round(k.surface, 20) : k.outlined(k.surface, 20, k.line), 20, k.accent));
+        c.addView(k.badge(icon, k.accent));
+        TextView t = k.text(label, 13.5f, k.text, true);
+        t.setPadding(0, k.dp(8), 0, 0);
+        t.setGravity(Gravity.CENTER);
+        c.addView(t);
+        k.tap(c, "Noter : " + label, click);
+        return c;
+    }
+
+    private View walkCard(Pet p) {
+        if (!p.walkActive) {
+            LinearLayout c = k.card();
+            LinearLayout head = k.horizontal();
+            head.addView(k.badge(R.drawable.ic_directions_walk, k.accent));
+            LinearLayout col = k.vertical();
+            col.setPadding(k.dp(14), 0, 0, 0);
+            col.addView(k.text("Promenade", 17, k.text, true));
+            JSONObject last = lastWalkRecord(p);
+            col.addView(k.text(last == null ? "Durée, distance et besoins sur la carte"
+                    : "Dernière : " + recordValue(last), 13.5f, k.muted, false));
+            head.addView(col, Kit.weight());
+            c.addView(head);
+            k.space(c, 14);
+            if (p.hasWalkSensor) c.addView(k.button(R.drawable.ic_play_arrow, "Démarrer la promenade", Kit.PRIMARY, this::startWalk), Kit.fill());
+            else c.addView(k.text("Mets à jour l'intégration Pet Manager (0.8.0 ou plus) pour piloter les promenades depuis l'appli.", 13.5f, k.warn, false));
+            return c;
+        }
+        int pee = 0, poop = 0;
+        for (int i = 0; i < p.walkEvents.length(); i++) {
+            JSONObject e = p.walkEvents.optJSONObject(i);
+            if (e == null) continue;
+            if ("pee".equals(e.optString("type"))) pee++;
+            if ("poop".equals(e.optString("type"))) poop++;
+        }
+        LinearLayout c = k.heroCard();
+        LinearLayout head = k.horizontal();
+        head.addView(k.text("Promenade en cours", 15, k.onHero, true), Kit.weight());
+        TextView from = k.text("depuis " + time(p.walkStartedAt), 13.5f, Kit.alpha(k.onHero, 0xD9), false);
+        head.addView(from);
+        c.addView(head);
+        walkTimer = k.digits(formatElapsed(p.walkStartedAt), 52, k.onHero);
+        walkTimer.setPadding(0, k.dp(4), 0, k.dp(8));
+        c.addView(walkTimer);
+        c.addView(k.row(k.figure(formatDistance(p.walkDistanceM), "distance", k.onHero),
+                k.figure("💧 " + pee, "pipi", k.onHero), k.figure("💩 " + poop, "caca", k.onHero)), Kit.fill());
+        k.space(c, 16);
+        c.addView(k.row(k.button(0, "💧  Pipi", Kit.HERO, () -> logPotty("pee")),
+                k.button(0, "💩  Caca", Kit.HERO, () -> logPotty("poop"))), Kit.fill());
+        k.space(c, 8);
+        c.addView(k.row(k.button(R.drawable.ic_map, "Voir le trajet", Kit.HERO_TONAL, () -> walkSheet(p, null)),
+                k.button(R.drawable.ic_stop, "Terminer", Kit.HERO_TONAL, () -> endWalkSheet(p))), Kit.fill());
+        return c;
+    }
+
+    // ------------------------------------------------------------------ onglet Santé
+
+    private void renderHealth(Pet p) {
         LocalDate today = LocalDate.now();
-        int meals = 0, walks = 0;
-        String weight = "—";
-        String latestWeightAt = "";
-        List<JSONObject> care = new ArrayList<>();
-        for (int i = 0; i < p.records.length(); i++) {
-            JSONObject r = p.records.optJSONObject(i);
-            if (r == null) continue;
+        List<JSONObject> care = pendingCare(p);
+        content.addView(k.button(R.drawable.ic_add, "Ajouter un soin", Kit.PRIMARY, () -> careSheet(p)), Kit.fill());
+
+        content.addView(k.section("À faire", null, null));
+        if (care.isEmpty()) {
+            content.addView(k.empty(R.drawable.ic_check, "Tout est à jour", "Vaccins, vermifuge, rendez-vous : ajoute une échéance pour recevoir un rappel."), Kit.fill());
+        } else {
+            LinearLayout c = k.card();
+            for (int i = 0; i < care.size(); i++) {
+                if (i > 0) c.addView(k.divider());
+                c.addView(careRow(p, care.get(i)));
+            }
+            content.addView(c, Kit.fill());
+        }
+
+        List<JSONObject> weights = new ArrayList<>();
+        for (JSONObject r : records(p)) {
+            if ("weight".equals(r.optString("type")) && parseDateTime(r.optString("created_at")) != null && r.optDouble("value", 0) > 0) weights.add(0, r);
+        }
+        content.addView(k.section("Poids", "Peser", () -> numberSheet(p, "Poids", "kg", "log_weight", "weight_kg", "weight")));
+        LinearLayout w = k.card();
+        if (weights.isEmpty()) w.addView(k.text("Aucune pesée enregistrée.", 14.5f, k.muted, false));
+        else {
+            JSONObject last = weights.get(weights.size() - 1);
+            LinearLayout head = k.horizontal();
+            head.addView(k.digits(kilos(last.optDouble("value")), 28, k.text), Kit.weight());
+            if (weights.size() > 1) {
+                JSONObject before = weights.get(weights.size() - 2);
+                double diff = last.optDouble("value") - before.optDouble("value");
+                TextView d = k.text((diff > 0 ? "+" : diff < 0 ? "−" : "±") + kilos(Math.abs(diff)), 14, k.text, true);
+                d.setPadding(k.dp(12), k.dp(6), k.dp(12), k.dp(6));
+                d.setBackground(k.round(k.surface2, 14));
+                head.addView(d);
+            }
+            w.addView(head);
+            w.addView(k.text("Pesée du " + day(last.optString("created_at")), 13.5f, k.muted, false));
+            if (weights.size() > 1) {
+                long[] t = new long[weights.size()];
+                double[] v = new double[weights.size()];
+                for (int i = 0; i < t.length; i++) {
+                    t[i] = parseDateTime(weights.get(i).optString("created_at")).toInstant().toEpochMilli();
+                    v[i] = weights.get(i).optDouble("value");
+                }
+                k.space(w, 10);
+                w.addView(new Charts.Line(k, t, v, day(weights.get(0).optString("created_at")),
+                        day(last.optString("created_at")), MainActivity::kilos), Kit.fill());
+            }
+        }
+        content.addView(w, Kit.fill());
+
+        List<JSONObject> done = new ArrayList<>();
+        for (JSONObject r : records(p)) {
+            if ("health_event".equals(r.optString("type")) && (r.optBoolean("completed") || r.optString("due_date").isEmpty())) done.add(r);
+        }
+        if (!done.isEmpty()) {
+            content.addView(k.section("Historique des soins", null, null));
+            LinearLayout c = k.card();
+            for (int i = 0; i < Math.min(10, done.size()); i++) {
+                if (i > 0) c.addView(k.divider());
+                c.addView(journalRow(p, done.get(i), true));
+            }
+            content.addView(c, Kit.fill());
+        }
+        content.addView(k.section("Pour le vétérinaire", null, null));
+        content.addView(k.button(R.drawable.ic_description, "Partager le carnet de santé", Kit.TONAL, () -> shareReport(p)), Kit.fill());
+    }
+
+    private View careRow(Pet p, JSONObject r) {
+        LocalDate due = parseDay(r.optString("due_date"));
+        long left = due == null ? 0 : ChronoUnit.DAYS.between(LocalDate.now(), due);
+        int color = left < 0 ? k.bad : left <= 7 ? k.warn : k.accent;
+        LinearLayout row = k.horizontal();
+        row.setPadding(0, k.dp(8), 0, k.dp(8));
+        row.addView(k.badge(R.drawable.ic_event, color));
+        LinearLayout col = k.vertical();
+        col.setPadding(k.dp(12), 0, k.dp(8), 0);
+        col.addView(k.text(r.optString("title", "Soin"), 15.5f, k.text, true));
+        String when = left < -1 ? "En retard de " + -left + " jours" : left == -1 ? "En retard d'un jour" : left == 0 ? "Aujourd'hui"
+                : left == 1 ? "Demain" : "Dans " + left + " jours";
+        col.addView(k.text(when + (due == null ? "" : " · " + due.format(DateTimeFormatter.ofPattern("d MMM", FR))), 13.5f, left < 0 ? k.bad : k.muted, false));
+        int repeat = r.optInt("repeat_days", 0);
+        if (repeat > 0) col.addView(k.text("Se répète tous les " + repeat + " jours", 12.5f, k.muted, false));
+        row.addView(col, Kit.weight());
+        row.addView(k.small("Fait", k.good, () -> {
+            try {
+                callService("complete_care", new JSONObject().put("event_id", r.optString("id")), "Soin marqué comme fait");
+            } catch (Exception e) { toast(e.getMessage()); }
+        }));
+        k.tap(col, "Détail : " + r.optString("title", "Soin"), () -> eventSheet(p, r));
+        return row;
+    }
+
+    /** Carnet en français à envoyer au vétérinaire par mail ou message. */
+    private void shareReport(Pet p) {
+        LocalDate from = LocalDate.now().minusDays(30);
+        StringBuilder sb = new StringBuilder("Carnet de santé de ").append(p.name).append('\n');
+        sb.append("Édité le ").append(LocalDate.now().format(DateTimeFormatter.ofPattern("d MMMM yyyy", FR))).append("\n\n");
+        sb.append("Espèce : ").append(speciesLabel(p.species)).append('\n');
+        if (!p.breed.isEmpty()) sb.append("Race : ").append(p.breed).append('\n');
+        LocalDate birth = parseDay(p.birthDate);
+        if (birth != null) sb.append("Naissance : ").append(birth.format(DateTimeFormatter.ofPattern("dd/MM/yyyy"))).append(" (").append(age(p.birthDate)).append(")\n");
+
+        StringBuilder weights = new StringBuilder(), todo = new StringBuilder(), done = new StringBuilder();
+        int nWeights = 0, nDone = 0, walks = 0, pee = 0, poop = 0;
+        long seconds = 0;
+        double food = 0, water = 0;
+        for (JSONObject r : records(p)) {
             String type = r.optString("type");
             LocalDate d = localDate(r.optString("created_at"));
-            if ("meal".equals(type) && today.equals(d)) meals++;
-            if ("walk".equals(type) && today.equals(d)) walks++;
-            if ("weight".equals(type) && r.has("value") && r.optString("created_at").compareTo(latestWeightAt) >= 0) {
-                latestWeightAt = r.optString("created_at");
-                weight = number(r.optDouble("value"));
+            boolean recent = d != null && !d.isBefore(from);
+            if ("weight".equals(type) && nWeights++ < 8) weights.append("- ").append(day(r.optString("created_at"))).append(" : ").append(kilos(r.optDouble("value"))).append('\n');
+            if ("meal".equals(type) && recent) food += r.optDouble("value", 0);
+            if ("water".equals(type) && recent) water += r.optDouble("value", 0);
+            if ("walk".equals(type) && recent) {
+                walks++;
+                seconds += r.optLong("duration_seconds");
+                pee += r.optInt("pee_count");
+                poop += r.optInt("poop_count");
             }
-            if ("health_event".equals(type) && !r.optString("due_date").isEmpty() && !r.optBoolean("completed")) {
-                care.add(r);
+            if ("health_event".equals(type)) {
+                boolean finished = r.optBoolean("completed") || r.optString("due_date").isEmpty();
+                String when = finished ? r.optString("completed_at", "") : r.optString("due_date");
+                LocalDate wd = when.isEmpty() ? d : parseDay(when);
+                String line = "- " + (wd == null ? "" : wd.format(DateTimeFormatter.ofPattern("dd/MM/yyyy")) + " : ") + r.optString("title", "Soin")
+                        + (r.optString("description").isEmpty() ? "" : " (" + r.optString("description") + ")") + '\n';
+                if (!finished) todo.append(line);
+                else if (nDone++ < 15) done.append(line);
             }
         }
-        Collections.sort(care, (x, y) -> x.optString("due_date").compareTo(y.optString("due_date")));
-        LinearLayout stats1 = horizontal();
-        stats1.addView(stat(weight, "Poids (kg)"), weight());
-        stats1.addView(gap());
-        stats1.addView(stat(String.valueOf(meals), "Repas aujourd'hui"), weight());
-        LinearLayout stats2 = horizontal();
-        stats2.addView(stat(String.valueOf(walks), "Promenades aujourd'hui"), weight());
-        stats2.addView(gap());
-        stats2.addView(stat(String.valueOf(care.size()), "Soins à suivre"), weight());
-        content.addView(stats1);
+        if (weights.length() > 0) sb.append("\nPoids\n").append(weights);
+        if (todo.length() > 0) sb.append("\nSoins prévus\n").append(todo);
+        if (done.length() > 0) sb.append("\nSoins faits\n").append(done);
+        sb.append("\nSur les 30 derniers jours\n");
+        sb.append("- Promenades : ").append(walks);
+        if (walks > 0) sb.append(", ").append(duration(seconds / walks)).append(" en moyenne");
+        sb.append("\n- Pipi : ").append(pee).append(", caca : ").append(poop).append('\n');
+        if (food > 0) sb.append("- Nourriture notée : ").append(number(food / 1000)).append(" kg\n");
+        if (water > 0) sb.append("- Eau notée : ").append(number(water / 1000)).append(" l\n");
+        Intent i = new Intent(Intent.ACTION_SEND).setType("text/plain")
+                .putExtra(Intent.EXTRA_SUBJECT, "Carnet de santé de " + p.name)
+                .putExtra(Intent.EXTRA_TEXT, sb.toString().trim());
+        startActivity(Intent.createChooser(i, "Partager le carnet"));
+    }
+
+    // ------------------------------------------------------------------ onglet Statistiques
+
+    private void renderStats(Pet p) {
+        int[] ranges = {7, 30};
+        content.addView(k.segmented(new String[]{"7 jours", "30 jours"}, statDays == 7 ? 0 : 1, i -> {
+            statDays = ranges[i];
+            render(true);
+        }), Kit.fill());
+        LocalDate today = LocalDate.now();
+        int n = statDays;
+        double[] minutes = new double[n], food = new double[n], water = new double[n];
+        String[] labels = new String[n], names = new String[n];
+        for (int i = 0; i < n; i++) {
+            LocalDate d = today.minusDays(n - 1 - i);
+            labels[i] = n == 7 ? d.format(DateTimeFormatter.ofPattern("EEE", FR)).replace(".", "") : (n - 1 - i) % 7 == 0 ? d.format(DateTimeFormatter.ofPattern("d/MM")) : "";
+            names[i] = i == n - 1 ? "aujourd'hui" : d.format(DateTimeFormatter.ofPattern("EEEE d MMMM", FR));
+        }
+        int walks = 0, pee = 0, poop = 0;
+        long seconds = 0, longest = 0;
+        double meters = 0, totalFood = 0, totalWater = 0;
+        for (JSONObject r : records(p)) {
+            LocalDate d = localDate(r.optString("created_at"));
+            if (d == null) continue;
+            long back = ChronoUnit.DAYS.between(d, today);
+            if (back < 0 || back >= n) continue;
+            int i = (int) (n - 1 - back);
+            String type = r.optString("type");
+            if ("walk".equals(type)) {
+                long s = r.optLong("duration_seconds");
+                walks++;
+                seconds += s;
+                longest = Math.max(longest, s);
+                minutes[i] += s / 60.0;
+                meters += r.optDouble("distance_m", 0);
+                pee += r.optInt("pee_count");
+                poop += r.optInt("poop_count");
+            }
+            if ("meal".equals(type)) { food[i] += r.optDouble("value", 0); totalFood += r.optDouble("value", 0); }
+            if ("water".equals(type)) { water[i] += r.optDouble("value", 0); totalWater += r.optDouble("value", 0); }
+        }
+        content.addView(k.section("Promenades", null, null));
+        LinearLayout c = k.card();
+        c.addView(new Charts.Bars(k, minutes, labels, names, k.accent, v -> duration(Math.round(v * 60))), Kit.fill());
+        content.addView(c, Kit.fill());
         space(8);
-        content.addView(stats2);
-        space(14);
+        content.addView(k.row(k.stat(R.drawable.ic_directions_walk, String.valueOf(walks), "sorties", k.accent),
+                k.stat(R.drawable.ic_straighten, formatDistance(meters), "parcourus", k.accent)), Kit.fill());
+        space(8);
+        content.addView(k.row(k.stat(R.drawable.ic_schedule, walks == 0 ? "—" : duration(seconds / walks), "en moyenne", k.accent),
+                k.stat(R.drawable.ic_schedule, walks == 0 ? "—" : duration(longest), "la plus longue", k.accent)), Kit.fill());
+        space(8);
+        LinearLayout potty = k.card();
+        potty.addView(k.row(k.figure("💧 " + pee, "pipis notés", k.text), k.figure("💩 " + poop, "cacas notés", k.text)), Kit.fill());
+        content.addView(potty, Kit.fill());
 
-        // Promenade
-        LinearLayout walk = card();
-        LinearLayout walkHead = horizontal();
-        walkHead.setGravity(Gravity.CENTER_VERTICAL);
-        walkHead.addView(text("🐕 Promenade", 17, TEXT, true), new LinearLayout.LayoutParams(0, -2, 1));
-        TextView badge = text(p.walkActive ? "En cours" : "À l'arrêt", 12, p.walkActive ? ON_PRIMARY : TEXT, true);
-        badge.setPadding(dp(10), dp(4), dp(10), dp(4));
-        badge.setBackground(round(p.walkActive ? WARNING : CARD_2, 20));
-        walkHead.addView(badge);
-        walk.addView(walkHead);
-        space(walk, 8);
-
-        if (!p.hasWalkSensor) {
-            walk.addView(text("Mets à jour l'intégration Pet Manager (0.8.0 ou plus) pour piloter les promenades depuis l'appli.", 13, WARNING, false));
-        } else if (p.walkActive) {
-            int pee = 0, poop = 0, gps = 0;
-            for (int i = 0; i < p.walkEvents.length(); i++) {
-                JSONObject e = p.walkEvents.optJSONObject(i);
-                if (e == null) continue;
-                if ("pee".equals(e.optString("type"))) pee++;
-                if ("poop".equals(e.optString("type"))) poop++;
-                if (e.has("latitude")) gps++;
-            }
-            walkTimer = text(formatElapsed(p.walkStartedAt), 40, TEXT, true);
-            walkTimer.setGravity(Gravity.CENTER);
-            walk.addView(walkTimer, matchWrap());
-            String distStr = p.walkDistanceM > 0 ? "   ·   📏 " + formatDistance(p.walkDistanceM) : "";
-            TextView info = text(
-                    "Départ " + time(p.walkStartedAt) + distStr + "   ·   💦 " + pee + "   ·   💩 " + poop
-                            + (gps > 0 ? "   ·   📍 " + gps : ""),
-                    14, MUTED, false);
-            info.setGravity(Gravity.CENTER);
-            walk.addView(info, matchWrap());
-            space(walk, 12);
-            LinearLayout potty = horizontal();
-            Button peeBtn = bigButton("💦  Pipi", false);
-            peeBtn.setOnClickListener(v -> logPotty("pee"));
-            Button poopBtn = bigButton("💩  Caca", false);
-            poopBtn.setOnClickListener(v -> logPotty("poop"));
-            potty.addView(peeBtn, weight());
-            potty.addView(gap());
-            potty.addView(poopBtn, weight());
-            walk.addView(potty);
-            space(walk, 10);
-            Button end = bigButton("■  Terminer la promenade", true);
-            end.setOnClickListener(v -> new AlertDialog.Builder(this)
-                    .setTitle("Terminer la promenade ?")
-                    .setPositiveButton("Terminer", (d, w) -> callService("end_walk", new JSONObject(), "Promenade terminée"))
-                    .setNegativeButton("Annuler", null)
-                    .show());
-            walk.addView(end, matchWrap());
-        } else {
-            walk.addView(text("Aucune promenade en cours.", 14, MUTED, false));
-            space(walk, 12);
-            Button start = bigButton("▶  Démarrer la promenade", true);
-            start.setOnClickListener(v -> callService("start_walk", new JSONObject(), "Promenade démarrée"));
-            walk.addView(start, matchWrap());
+        if (totalFood > 0) chartCard("Nourriture", food, labels, names, k.warn, " g");
+        if (totalWater > 0) chartCard("Eau", water, labels, names, k.good, " ml");
+        if (p.total > p.records.length()) {
+            space(10);
+            content.addView(k.text("Calculé sur les " + p.records.length() + " dernières lignes du journal.", 12.5f, k.muted, false));
         }
-        content.addView(walk);
-        space(14);
-
-        // Actions rapides
-        content.addView(sectionTitle("Actions rapides"));
-        LinearLayout actions = horizontal();
-        actions.addView(action("⚖️", "Poids", v -> numberDialog("Poids", "kg", "log_weight", "weight_kg", true)), weight());
-        actions.addView(gap());
-        actions.addView(action("🍽️", "Repas", v -> numberDialog("Repas", "g", "log_meal", "amount_g", false)), weight());
-        actions.addView(gap());
-        actions.addView(action("💧", "Eau", v -> numberDialog("Eau", "ml", "log_water", "amount_ml", false)), weight());
-        actions.addView(gap());
-        actions.addView(action("🩺", "Soin", v -> careDialog()), weight());
-        content.addView(actions);
-        space(14);
-
-        // Soins (avec bouton « ✓ Fait » et badge récurrence)
-        content.addView(sectionTitle("🩺 Santé et rappels"));
-        LinearLayout careCard = card();
-        if (care.isEmpty()) {
-            careCard.addView(text("✓ Aucun rappel de soin à venir", 14, SUCCESS, false));
-        } else {
-            for (int i = 0; i < Math.min(5, care.size()); i++) {
-                JSONObject r = care.get(i);
-                LocalDate due = parseDay(r.optString("due_date"));
-                boolean late = due != null && due.isBefore(today);
-                int repeatDays = r.optInt("repeat_days", 0);
-                LinearLayout row = horizontal();
-                row.setGravity(Gravity.CENTER_VERTICAL);
-                row.setPadding(0, dp(6), 0, dp(6));
-
-                LinearLayout infoCol = vertical();
-                String careTitle = (late ? "⚠ " : "") + r.optString("title", "Soin")
-                        + (repeatDays > 0 ? "  🔁 " + repeatDays + " j" : "");
-                infoCol.addView(text(careTitle, 14, late ? ERROR : TEXT, late));
-                infoCol.addView(text(
-                        due == null ? r.optString("due_date") : due.format(DateTimeFormatter.ofPattern("d MMM yyyy", FR)),
-                        12, late ? ERROR : MUTED, false));
-                row.addView(infoCol, new LinearLayout.LayoutParams(0, -2, 1));
-
-                final String eventId = r.optString("id");
-                Button doneBtn = smallActionButton("✓ Fait", v -> {
-                    try {
-                        callService("complete_care", new JSONObject().put("event_id", eventId), "Soin marqué comme fait");
-                    } catch (Exception e) {
-                        toast(e.getMessage());
-                    }
-                });
-                row.addView(doneBtn);
-                careCard.addView(row);
-            }
-        }
-        content.addView(careCard);
-        space(14);
-
-        // Journal
-        content.addView(sectionTitle("Journal d'activité"));
-        LinearLayout journal = card();
-        List<JSONObject> sorted = new ArrayList<>();
-        for (int i = 0; i < p.records.length(); i++) {
-            JSONObject r = p.records.optJSONObject(i);
-            if (r != null) sorted.add(r);
-        }
-        Collections.sort(sorted, (x, y) -> y.optString("created_at").compareTo(x.optString("created_at")));
-        if (sorted.isEmpty()) journal.addView(text("Aucune activité enregistrée.", 14, MUTED, false));
-        for (int i = 0; i < Math.min(25, sorted.size()); i++) journal.addView(journalRow(sorted.get(i), i > 0));
-        if (!sorted.isEmpty()) {
-            space(journal, 6);
-            journal.addView(text("Appui long sur une ligne pour la supprimer.", 11, MUTED, false));
-        }
-        content.addView(journal);
     }
 
-    private View journalRow(JSONObject r, boolean divider) {
-        LinearLayout row = horizontal();
-        row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setPadding(0, dp(9), 0, dp(9));
+    private void chartCard(String title, double[] values, String[] labels, String[] names, int color, String unit) {
+        content.addView(k.section(title, null, null));
+        LinearLayout c = k.card();
+        c.addView(new Charts.Bars(k, values, labels, names, color, v -> number(v) + unit), Kit.fill());
+        content.addView(c, Kit.fill());
+    }
+
+    // ------------------------------------------------------------------ onglet Journal
+
+    private void renderJournal(Pet p) {
+        content.addView(k.chips(FILTER_LABELS, filter, i -> {
+            filter = i;
+            journalLimit = 40;
+            render(true);
+        }));
+        List<JSONObject> list = new ArrayList<>();
+        for (JSONObject r : records(p)) if (FILTER_KEYS[filter].isEmpty() || FILTER_KEYS[filter].equals(r.optString("type"))) list.add(r);
+        if (list.isEmpty()) {
+            space(14);
+            content.addView(k.empty(R.drawable.ic_list_alt, "Rien à afficher", "Les promenades, repas et soins notés apparaîtront ici."), Kit.fill());
+            return;
+        }
+        LocalDate day = null;
+        LinearLayout group = null;
+        for (int i = 0; i < Math.min(journalLimit, list.size()); i++) {
+            JSONObject r = list.get(i);
+            LocalDate d = localDate(r.optString("created_at"));
+            if (group == null || (d != null && !d.equals(day))) {
+                day = d;
+                content.addView(k.section(dayTitle(d), null, null));
+                group = k.card();
+                group.setPadding(k.dp(16), k.dp(8), k.dp(12), k.dp(8));
+                content.addView(group, Kit.fill());
+            } else group.addView(k.divider());
+            group.addView(journalRow(p, r, false));
+        }
+        if (list.size() > journalLimit) {
+            space(14);
+            content.addView(k.button(R.drawable.ic_expand_more, "Afficher plus", Kit.TONAL, () -> { journalLimit += 60; render(true); }), Kit.fill());
+        }
+    }
+
+    private View journalRow(Pet p, JSONObject r, boolean withDate) {
         String type = r.optString("type");
-        TextView icon = text(typeIcon(type), 20, TEXT, false);
-        icon.setGravity(Gravity.CENTER);
-        icon.setBackground(round(CARD_2, 10));
-        row.addView(icon, new LinearLayout.LayoutParams(dp(38), dp(38)));
-        LinearLayout main = vertical();
-        main.setPadding(dp(12), 0, 0, 0);
+        LinearLayout row = k.horizontal();
+        row.setPadding(0, k.dp(9), 0, k.dp(9));
+        row.addView(k.badge(typeIcon(type), typeColor(type)));
+        LinearLayout main = k.vertical();
+        main.setPadding(k.dp(12), 0, k.dp(8), 0);
         String label = r.optString("title", "");
-        if (label.isEmpty()) label = typeLabel(type);
-        main.addView(text(label, 15, TEXT, true));
-        main.addView(text(dateTime(r.optString("created_at")), 12, MUTED, false));
+        main.addView(k.text(label.isEmpty() ? typeLabel(type) : label, 15.5f, k.text, true));
         String value = recordValue(r);
-        if (!value.isEmpty()) main.addView(text(value, 14, TEXT, false));
-        String note = r.optString("note", "");
-        if (note.isEmpty()) note = r.optString("description", "");
-        if (!note.isEmpty()) main.addView(text(note, 13, MUTED, false));
-        row.addView(main, new LinearLayout.LayoutParams(0, -2, 1));
-        row.setOnLongClickListener(v -> {
-            new AlertDialog.Builder(this)
-                    .setTitle("Supprimer cet événement ?")
-                    .setMessage(typeLabel(type) + " · " + dateTime(r.optString("created_at")))
-                    .setPositiveButton("Supprimer", (d, w) -> {
-                        try {
-                            callService("delete_event", new JSONObject().put("event_id", r.optString("id")), "Événement supprimé");
-                        } catch (Exception ignored) { }
-                    })
-                    .setNegativeButton("Annuler", null)
-                    .show();
-            return true;
-        });
-        if (!divider) return row;
-        LinearLayout wrap = vertical();
-        View line = new View(this);
-        line.setBackgroundColor(CARD_2);
-        wrap.addView(line, new LinearLayout.LayoutParams(-1, dp(1)));
-        wrap.addView(row);
-        return wrap;
-    }
-
-    private String recordValue(JSONObject r) {
-        String type = r.optString("type");
-        if ("walk".equals(type)) {
-            StringBuilder sb = new StringBuilder(duration(r.optLong("duration_seconds")));
-            double distM = r.optDouble("distance_m", 0);
-            if (distM > 0) sb.append(" · 📏 ").append(formatDistance(distM));
-            if (r.optInt("pee_count") > 0) sb.append(" · 💦 ").append(r.optInt("pee_count"));
-            if (r.optInt("poop_count") > 0) sb.append(" · 💩 ").append(r.optInt("poop_count"));
-            return sb.toString();
+        if (!value.isEmpty()) main.addView(k.text(value, 14, k.text, false));
+        String note = note(r);
+        if (!note.isEmpty()) {
+            TextView t = k.text(note, 13.5f, k.muted, false);
+            t.setMaxLines(2);
+            t.setEllipsize(TextUtils.TruncateAt.END);
+            main.addView(t);
         }
-        if (r.has("value") && !r.isNull("value")) return number(r.optDouble("value")) + " " + r.optString("unit", "");
-        return "";
+        row.addView(main, Kit.weight());
+        String shown = withDate ? day(r.optBoolean("completed") && !r.optString("completed_at").isEmpty() ? r.optString("completed_at") : r.optString("created_at"))
+                : time(r.optString("created_at"));
+        row.addView(k.digits(shown, 13, k.muted));
+        k.tap(row, typeLabel(type) + " " + shown, () -> { if ("walk".equals(type)) walkSheet(p, r); else eventSheet(p, r); });
+        return row;
     }
 
-    // ------------------------------------------------------------------ actions
+    // ------------------------------------------------------------------ fiches
+
+    private void startWalk() {
+        Pet p = current();
+        if (busy || p == null) return;
+        if (Build.VERSION.SDK_INT >= 33 && !prefs.getBoolean("notif_asked", false)
+                && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+            prefs.edit().putBoolean("notif_asked", true).apply();
+            requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, REQ_NOTIFICATIONS);
+        }
+        callService("start_walk", new JSONObject(), "Bonne promenade !");
+    }
+
+    private void endWalkSheet(Pet p) {
+        Sheet s = new Sheet(k, "Terminer la promenade ?");
+        s.body.addView(k.text(formatElapsed(p.walkStartedAt) + " · " + formatDistance(p.walkDistanceM), 16, k.text, true));
+        EditText note = k.field(s.body, "Note (facultatif)", null, Sheet.LONG_TEXT);
+        s.footer(k.button(0, "Continuer", Kit.TONAL, s.dialog::dismiss),
+                k.button(R.drawable.ic_stop, "Terminer", Kit.PRIMARY, () -> {
+                    try {
+                        callService("end_walk", new JSONObject().put("note", note.getText().toString().trim()), "Promenade terminée");
+                    } catch (Exception e) { toast(e.getMessage()); }
+                    s.dialog.dismiss();
+                }));
+        s.show();
+    }
 
     private void logPotty(String type) {
-        if (busy) return;
+        Pet p = current();
+        if (busy || p == null) return;
+        if (!p.walkActive) {
+            Sheet.confirm(k, "pee".equals(type) ? "Noter un pipi ?" : "Noter un caca ?",
+                    "Aucune promenade n'est en cours. Une promenade de " + p.name + " va démarrer, et le besoin y sera noté.",
+                    "Démarrer et noter", false,
+                    () -> callService(p.id, "start_walk", new JSONObject(), "Promenade démarrée", () -> sendPotty(p.id, type)));
+            return;
+        }
+        sendPotty(p.id, type);
+    }
+
+    private void sendPotty(String petId, String type) {
         String label = "pee".equals(type) ? "Pipi enregistré" : "Caca enregistré";
         withLocation(loc -> {
             try {
@@ -994,144 +1498,318 @@ public class MainActivity extends Activity {
                     if (loc.hasAccuracy()) data.put("gps_accuracy", Math.round(loc.getAccuracy()));
                     data.put("source", "Téléphone (" + Build.MODEL + ")");
                 }
-                callService("log_potty", data, label + (loc != null ? " 📍" : " (sans position du téléphone)"));
-            } catch (Exception e) {
-                toast(e.getMessage());
-            }
+                callService(petId, "log_potty", data, label + (loc != null ? " 📍" : " (sans position du téléphone)"), null);
+            } catch (Exception e) { toast(e.getMessage()); }
         });
     }
 
-    private void numberDialog(String title, String unit, String service, String field, boolean decimal) {
-        LinearLayout box = vertical();
-        box.setPadding(dp(20), dp(8), dp(20), 0);
-        EditText value = input("Quantité (" + unit + ")");
-        value.setInputType(InputType.TYPE_CLASS_NUMBER | (decimal ? InputType.TYPE_NUMBER_FLAG_DECIMAL : 0));
-        EditText note = input("Note (facultatif)");
-        box.addView(value);
-        box.addView(note);
-        AlertDialog dialog = new AlertDialog.Builder(this)
-                .setTitle(title)
-                .setView(box)
-                .setPositiveButton("Enregistrer", null)
-                .setNegativeButton("Annuler", null)
-                .create();
-        dialog.setOnShowListener(d -> {
-            value.requestFocus();
-            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
-                double n;
-                try { n = Double.parseDouble(value.getText().toString().replace(',', '.')); }
-                catch (Exception e) { value.setError("Nombre invalide"); return; }
-                if (n < 0) { value.setError("Nombre invalide"); return; }
-                try {
-                    callService(service, new JSONObject().put(field, n).put("note", note.getText().toString().trim()), title + " enregistré");
-                    dialog.dismiss();
-                } catch (Exception e) { toast(e.getMessage()); }
+    /** Détail d'une promenade terminée (ou en cours si record est null), avec son plan. */
+    private void walkSheet(Pet p, JSONObject record) {
+        Sheet s = new Sheet(k, record == null ? "Promenade en cours" : "Promenade");
+        if (record != null) {
+            s.body.addView(k.text(dateTime(record.optString("started_at", record.optString("created_at"))), 14.5f, k.muted, false));
+            k.space(s.body, 10);
+        }
+        LinearLayout holder = k.vertical();
+        TextView wait = k.text("Chargement du trajet…", 14, k.muted, false);
+        wait.setGravity(Gravity.CENTER);
+        wait.setBackground(k.round(k.surface2, 18));
+        holder.addView(wait, new LinearLayout.LayoutParams(Kit.FILL, k.dp(240)));
+        s.body.addView(holder, Kit.fill());
+        k.space(s.body, 14);
+        if (record != null) {
+            s.body.addView(k.row(k.figure(duration(record.optLong("duration_seconds")), "durée", k.text),
+                    k.figure(formatDistance(record.optDouble("distance_m", 0)), "distance", k.text),
+                    k.figure("💧 " + record.optInt("pee_count") + "  💩 " + record.optInt("poop_count"), "besoins", k.text)), Kit.fill());
+            String note = note(record);
+            if (!note.isEmpty()) {
+                k.space(s.body, 12);
+                s.body.addView(k.text(note, 15, k.text, false));
+            }
+            s.footer(k.button(R.drawable.ic_delete, "Supprimer", Kit.DANGER, () -> { s.dialog.dismiss(); deleteEvent(p, record); }),
+                    k.button(R.drawable.ic_edit, "Note", Kit.TONAL, () -> { s.dialog.dismiss(); editSheet(p, record); }));
+        }
+        s.show();
+        String id = record == null ? "active" : record.optString("id");
+        io.execute(() -> {
+            JSONObject got = null;
+            try {
+                JSONObject json = new JSONObject(http("POST", "/api/services/pet_manager/get_walk_track?return_response",
+                        new JSONObject().put("pet_id", p.id).put("event_id", id)));
+                got = json.optJSONObject("service_response");
+            } catch (Exception e) { Log.w(TAG, "Trajet indisponible", e); }
+            JSONObject track = got;
+            ui.post(() -> {
+                if (!s.dialog.isShowing()) return;
+                if (track == null) { wait.setText("Trajet indisponible pour le moment"); return; }
+                List<RouteMap.Pin> pins = new ArrayList<>();
+                JSONArray potty = track.optJSONArray("potty_events");
+                for (int i = 0; potty != null && i < potty.length(); i++) {
+                    JSONObject e = potty.optJSONObject(i);
+                    if (e != null) pins.add(new RouteMap.Pin(e.optDouble("latitude"), e.optDouble("longitude"), "poop".equals(e.optString("type")) ? "💩" : "💧"));
+                }
+                RouteMap map = new RouteMap(k, track.optJSONArray("track"), pins, 240, prefs.getBoolean("map_tiles", true));
+                if (map.isEmpty()) { wait.setText("Aucune position GPS pour cette promenade"); return; }
+                holder.removeAllViews();
+                holder.addView(map, Kit.fill());
             });
         });
-        dialog.show();
     }
 
-    private void careDialog() {
-        final String[] keys = {"vaccine", "medication", "deworming", "antiparasitic", "vet_visit", "examination", "other"};
-        final String[] labels = {"Vaccin", "Médicament", "Vermifuge", "Antiparasitaire", "Vétérinaire", "Examen", "Autre"};
-        LinearLayout box = vertical();
-        box.setPadding(dp(20), dp(8), dp(20), 0);
-        Spinner category = new Spinner(this);
-        category.setAdapter(new ArrayAdapter<>(this, android.R.layout.simple_spinner_dropdown_item, labels));
-        EditText title = input("Intitulé (ex. Vermifuge)");
-        final String[] due = {null};
-        Button date = new Button(this);
-        date.setText("Choisir une échéance");
-        date.setAllCaps(false);
-        date.setOnClickListener(v -> {
-            Calendar c = Calendar.getInstance();
-            new DatePickerDialog(this, (picker, y, m, d) -> {
-                due[0] = String.format(Locale.ROOT, "%04d-%02d-%02d", y, m + 1, d);
-                date.setText("Échéance : " + LocalDate.of(y, m + 1, d).format(DateTimeFormatter.ofPattern("d MMMM yyyy", FR)));
-            }, c.get(Calendar.YEAR), c.get(Calendar.MONTH), c.get(Calendar.DAY_OF_MONTH)).show();
-        });
-        EditText repeatField = input("Répéter tous les (jours, ex. 90)");
-        repeatField.setInputType(InputType.TYPE_CLASS_NUMBER);
-        EditText details = input("Détails (facultatif)");
-        box.addView(category);
-        box.addView(title);
-        box.addView(date);
-        box.addView(repeatField);
-        box.addView(details);
-        AlertDialog dialog = new AlertDialog.Builder(this)
-                .setTitle("Nouveau soin")
-                .setView(box)
-                .setPositiveButton("Enregistrer", null)
-                .setNegativeButton("Annuler", null)
-                .create();
-        dialog.setOnShowListener(d -> dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
-            String t = title.getText().toString().trim();
-            if (t.isEmpty()) { title.setError("Obligatoire"); return; }
-            String repeatStr = repeatField.getText().toString().trim();
-            Integer repeatDays = null;
-            if (!repeatStr.isEmpty()) {
-                try {
-                    int val = Integer.parseInt(repeatStr);
-                    if (val < 1 || val > 3650) {
-                        repeatField.setError("Entre 1 et 3650 jours");
-                        return;
-                    }
-                    repeatDays = val;
-                } catch (Exception e) {
-                    repeatField.setError("Nombre entier invalide");
-                    return;
-                }
-            }
+    private void eventSheet(Pet p, JSONObject r) {
+        String type = r.optString("type");
+        Sheet s = new Sheet(k, r.optString("title").isEmpty() ? typeLabel(type) : r.optString("title"));
+        String value = recordValue(r);
+        if (!value.isEmpty()) s.body.addView(k.digits(value, 28, k.text));
+        s.body.addView(k.text("Noté " + dateTime(r.optString("created_at")), 14, k.muted, false));
+        if ("health_event".equals(type)) {
+            for (int i = 0; i < CARE_KEYS.length; i++) if (CARE_KEYS[i].equals(r.optString("category"))) line(s, "Type", CARE_LABELS[i]);
+            if (!r.optString("due_date").isEmpty()) line(s, "Échéance", day(r.optString("due_date")));
+            if (r.optInt("repeat_days") > 0) line(s, "Répétition", "tous les " + r.optInt("repeat_days") + " jours");
+            line(s, "État", r.optBoolean("completed") ? "Fait" + (r.optString("completed_at").isEmpty() ? "" : " le " + day(r.optString("completed_at")))
+                    : r.optString("due_date").isEmpty() ? "Noté" : "À faire");
+        }
+        if (!note(r).isEmpty()) {
+            k.space(s.body, 12);
+            s.body.addView(k.text(note(r), 15, k.text, false));
+        }
+        s.footer(k.button(R.drawable.ic_delete, "Supprimer", Kit.DANGER, () -> { s.dialog.dismiss(); deleteEvent(p, r); }),
+                k.button(R.drawable.ic_edit, "Modifier", Kit.TONAL, () -> { s.dialog.dismiss(); editSheet(p, r); }));
+        s.show();
+    }
+
+    private void line(Sheet s, String label, String value) {
+        LinearLayout l = k.horizontal();
+        l.setPadding(0, k.dp(10), 0, 0);
+        l.addView(k.text(label, 14.5f, k.muted, false), Kit.weight());
+        l.addView(k.text(value, 14.5f, k.text, true));
+        s.body.addView(l, Kit.fill());
+    }
+
+    private void deleteEvent(Pet p, JSONObject r) {
+        Sheet.confirm(k, "Supprimer cette ligne ?", typeLabel(r.optString("type")) + " · " + dateTime(r.optString("created_at"))
+                + "\nElle sera effacée du journal dans Home Assistant.", "Supprimer", true, () -> {
             try {
-                JSONObject data = new JSONObject()
-                        .put("category", keys[category.getSelectedItemPosition()])
-                        .put("title", t)
-                        .put("description", details.getText().toString().trim());
-                if (due[0] != null) data.put("due_date", due[0]);
-                if (repeatDays != null) data.put("repeat_days", repeatDays.intValue());
-                callService("add_health_event", data, "Soin enregistré");
-                dialog.dismiss();
+                callService(p.id, "delete_event", new JSONObject().put("event_id", r.optString("id")), "Ligne supprimée", null);
+            } catch (Exception e) { toast(e.getMessage()); }
+        });
+    }
+
+    private void editSheet(Pet p, JSONObject r) {
+        String type = r.optString("type");
+        boolean care = "health_event".equals(type), amount = "weight".equals(type) || "meal".equals(type) || "water".equals(type);
+        Sheet s = new Sheet(k, "Modifier");
+        EditText title = care ? k.field(s.body, "Intitulé", r.optString("title"), Sheet.TEXT) : null;
+        EditText value = amount ? k.field(s.body, typeLabel(type) + " (" + r.optString("unit") + ")", plain(r.optDouble("value", 0)), Sheet.DECIMAL) : null;
+        String[] due = {r.optString("due_date")};
+        EditText repeat = null;
+        if (care) {
+            dateField(s, "Échéance", due, LocalDate.now());
+            repeat = k.field(s.body, "Répéter tous les … jours (vide = jamais)", r.optInt("repeat_days") > 0 ? "" + r.optInt("repeat_days") : "", Sheet.NUMBER);
+        }
+        EditText details = care ? k.field(s.body, "Détails", r.optString("description"), Sheet.LONG_TEXT) : null;
+        EditText note = k.field(s.body, "Note", r.optString("note"), Sheet.LONG_TEXT);
+        EditText repeatField = repeat;
+        s.footer(k.button(0, "Annuler", Kit.TONAL, s.dialog::dismiss), k.button(R.drawable.ic_check, "Enregistrer", Kit.PRIMARY, () -> {
+            try {
+                JSONObject data = new JSONObject().put("event_id", r.optString("id")).put("note", note.getText().toString().trim());
+                if (care) {
+                    String t = title.getText().toString().trim();
+                    if (t.isEmpty()) { title.setError("Obligatoire"); return; }
+                    Integer days = days(repeatField);
+                    if (days == null) return;
+                    data.put("title", t).put("description", details.getText().toString().trim())
+                            .put("due_date", due[0]).put("repeat_days", days.intValue());
+                }
+                if (amount) {
+                    Double v = positive(value);
+                    if (v == null) return;
+                    data.put("value", v.doubleValue());
+                }
+                callService(p.id, "edit_event", data, "Modification enregistrée", null);
+                s.dialog.dismiss();
             } catch (Exception e) { toast(e.getMessage()); }
         }));
-        dialog.show();
+        s.show();
+    }
+
+    /** Saisie d'une quantité, avec les dernières valeurs proposées d'un appui. */
+    private void numberSheet(Pet p, String title, String unit, String service, String field, String type) {
+        Sheet s = new Sheet(k, title + " de " + p.name);
+        List<Double> recent = new ArrayList<>();
+        for (JSONObject r : records(p)) {
+            if (!type.equals(r.optString("type")) || r.optDouble("value", 0) <= 0) continue;
+            double v = r.optDouble("value");
+            if (!recent.contains(v)) recent.add(v);
+            if (recent.size() == 4) break;
+        }
+        EditText value = k.field(s.body, "Quantité (" + unit + ")", null, Sheet.DECIMAL);
+        value.setTextSize(24);
+        if (!recent.isEmpty()) {
+            String[] labels = new String[recent.size()];
+            for (int i = 0; i < labels.length; i++) labels[i] = plain(recent.get(i)) + " " + unit;
+            k.space(s.body, 10);
+            s.body.addView(k.chips(labels, -1, i -> {
+                value.setText(plain(recent.get(i)));
+                value.setSelection(value.length());
+            }));
+        }
+        EditText note = k.field(s.body, "Note (facultatif)", null, Sheet.TEXT);
+        s.footer(k.button(R.drawable.ic_check, "Enregistrer", Kit.PRIMARY, () -> {
+            Double n = positive(value);
+            if (n == null) return;
+            try {
+                callService(p.id, service, new JSONObject().put(field, n.doubleValue()).put("note", note.getText().toString().trim()), title + " enregistré", null);
+                s.dialog.dismiss();
+            } catch (Exception e) { toast(e.getMessage()); }
+        }));
+        s.show();
+        value.requestFocus();
+        if (s.dialog.getWindow() != null) s.dialog.getWindow().setSoftInputMode(
+                WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE | WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
+    }
+
+    private void careSheet(Pet p) {
+        Sheet s = new Sheet(k, "Nouveau soin");
+        int[] category = {0};
+        s.body.addView(k.liveChips(CARE_LABELS, 0, i -> category[0] = i));
+        EditText title = k.field(s.body, "Intitulé (vide = le type choisi)", null, Sheet.TEXT);
+        String[] due = {""};
+        dateField(s, "Échéance", due, LocalDate.now());
+        EditText repeat = k.field(s.body, "Répéter tous les … jours (vide = jamais)", null, Sheet.NUMBER);
+        EditText details = k.field(s.body, "Détails (facultatif)", null, Sheet.LONG_TEXT);
+        s.footer(k.button(R.drawable.ic_check, "Enregistrer", Kit.PRIMARY, () -> {
+            String t = title.getText().toString().trim();
+            Integer days = days(repeat);
+            if (days == null) return;
+            if (days > 0 && due[0].isEmpty()) { toast("Choisis une échéance pour un soin répété"); return; }
+            try {
+                JSONObject data = new JSONObject().put("category", CARE_KEYS[category[0]])
+                        .put("title", t.isEmpty() ? CARE_LABELS[category[0]] : t)
+                        .put("description", details.getText().toString().trim());
+                if (!due[0].isEmpty()) data.put("due_date", due[0]);
+                if (days > 0) data.put("repeat_days", days.intValue());
+                callService(p.id, "add_health_event", data, "Soin enregistré", null);
+                s.dialog.dismiss();
+            } catch (Exception e) { toast(e.getMessage()); }
+        }));
+        s.show();
+    }
+
+    private void profileSheet(Pet p) {
+        Sheet s = new Sheet(k, "Profil");
+        String[] keys = {"dog", "cat", "other"};
+        int[] species = {"dog".equals(p.species) ? 0 : "cat".equals(p.species) ? 1 : 2};
+        s.body.addView(k.liveSegmented(new String[]{"Chien", "Chat", "Autre"}, species[0], i -> species[0] = i));
+        EditText name = k.field(s.body, "Nom", p.name, Sheet.TEXT);
+        EditText breed = k.field(s.body, "Race", p.breed, Sheet.TEXT);
+        String[] birth = {p.birthDate};
+        dateField(s, "Date de naissance", birth, LocalDate.now().minusYears(2));
+        s.footer(k.button(0, "Annuler", Kit.TONAL, s.dialog::dismiss), k.button(R.drawable.ic_check, "Enregistrer", Kit.PRIMARY, () -> {
+            String n = name.getText().toString().trim();
+            if (n.isEmpty()) { name.setError("Obligatoire"); return; }
+            try {
+                JSONObject data = new JSONObject().put("name", n).put("species", keys[species[0]]).put("breed", breed.getText().toString().trim());
+                if (!birth[0].equals(p.birthDate)) data.put("birth_date", birth[0]);
+                callService(p.id, "update_profile", data, "Profil enregistré", null);
+                s.dialog.dismiss();
+            } catch (Exception e) { toast(e.getMessage()); }
+        }));
+        s.show();
+    }
+
+    /** Champ date : holder[0] reçoit « AAAA-MM-JJ », ou une chaîne vide si on l'efface. */
+    private void dateField(Sheet s, String label, String[] holder, LocalDate fallback) {
+        TextView l = k.text(label, 13, k.muted, true);
+        l.setPadding(k.dp(4), k.dp(12), 0, k.dp(6));
+        s.body.addView(l);
+        LinearLayout row = k.horizontal();
+        row.setMinimumHeight(k.dp(52));
+        row.setPadding(k.dp(14), 0, k.dp(4), 0);
+        row.setBackground(k.ripple(k.outlined(k.surface2, 15, k.line), 15, k.text));
+        TextView t = k.text("", 16, k.text, false);
+        ImageView clear = k.iconButton(R.drawable.ic_close, "Effacer la date", k.muted, () -> { });
+        Runnable show = () -> {
+            LocalDate d = parseDay(holder[0]);
+            t.setText(d == null ? "Choisir une date" : d.format(DateTimeFormatter.ofPattern("d MMMM yyyy", FR)));
+            t.setTextColor(d == null ? k.muted : k.text);
+            clear.setVisibility(d == null ? View.GONE : View.VISIBLE);
+        };
+        clear.setOnClickListener(v -> { holder[0] = ""; show.run(); });
+        row.addView(t, Kit.weight());
+        row.addView(clear);
+        k.tap(row, label, () -> {
+            LocalDate d = parseDay(holder[0]);
+            if (d == null) d = fallback;
+            new DatePickerDialog(this, (picker, y, m, dd) -> {
+                holder[0] = String.format(Locale.ROOT, "%04d-%02d-%02d", y, m + 1, dd);
+                show.run();
+            }, d.getYear(), d.getMonthValue() - 1, d.getDayOfMonth()).show();
+        });
+        show.run();
+        s.body.addView(row, Kit.fill());
+    }
+
+    private static Double positive(EditText e) {
+        try {
+            double v = Double.parseDouble(e.getText().toString().trim().replace(',', '.'));
+            if (v > 0) return v;
+        } catch (Exception ignored) { }
+        e.setError("Nombre invalide");
+        return null;
+    }
+
+    /** Nombre de jours saisi : 0 si le champ est vide, null (avec une erreur) s'il est faux. */
+    private static Integer days(EditText e) {
+        String t = e.getText().toString().trim();
+        if (t.isEmpty()) return 0;
+        try {
+            int v = Integer.parseInt(t);
+            if (v >= 1 && v <= 3650) return v;
+        } catch (Exception ignored) { }
+        e.setError("Entre 1 et 3650 jours");
+        return null;
     }
 
     private void showSettings(boolean firstRun) {
-        LinearLayout box = vertical();
-        box.setPadding(dp(20), dp(8), dp(20), 0);
-        TextView help = new TextView(this);
-        help.setText("Adresse HTTPS de ton Home Assistant et jeton d'accès longue durée.\n\n"
-                + "Pour créer le jeton : Home Assistant → ton profil (en bas à gauche) → onglet Sécurité → "
-                + "Jetons d'accès longue durée → Créer un jeton, puis copie-le ici.");
-        help.setTextSize(13);
-        EditText urlField = input("https://home.example.com");
-        urlField.setInputType(InputType.TYPE_TEXT_VARIATION_URI);
-        urlField.setText(prefs.getString("url", DEFAULT_URL));
-        EditText tokenField = input("Jeton d'accès longue durée");
-        tokenField.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
-        tokenField.setText(token());
-        box.addView(help);
-        box.addView(urlField);
-        box.addView(tokenField);
-        AlertDialog dialog = new AlertDialog.Builder(this)
-                .setTitle(firstRun ? "Bienvenue dans Pet Manager" : "Réglages")
-                .setView(box)
-                .setCancelable(!firstRun)
-                .setPositiveButton("Enregistrer", null)
-                .create();
-        if (!firstRun) dialog.setButton(AlertDialog.BUTTON_NEGATIVE, "Annuler", (d, w) -> { });
-        dialog.setOnShowListener(d -> dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
+        Sheet s = new Sheet(k, firstRun ? "Bienvenue dans Pet Manager" : "Réglages", !firstRun);
+        s.body.addView(k.text("Il faut l'adresse HTTPS de ton Home Assistant et un jeton d'accès longue durée.\n"
+                + "Pour le créer : Home Assistant → ton profil → Sécurité → Jetons d'accès longue durée.", 14, k.muted, false));
+        EditText urlField = k.field(s.body, "Adresse de Home Assistant", prefs.getString("url", DEFAULT_URL),
+                InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
+        urlField.setHint("https://home.example.com");
+        EditText tokenField = k.field(s.body, "Jeton d'accès longue durée", token(),
+                InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        String[] themes = {"auto", "light", "dark"};
+        String before = prefs.getString("theme", "auto");
+        int[] theme = {"light".equals(before) ? 1 : "dark".equals(before) ? 2 : 0};
+        int[] tiles = {prefs.getBoolean("map_tiles", true) ? 0 : 1};
+        if (!firstRun) {
+            s.body.addView(k.section("Apparence", null, null));
+            s.body.addView(k.liveSegmented(new String[]{"Automatique", "Clair", "Sombre"}, theme[0], i -> theme[0] = i));
+            s.body.addView(k.section("Plan des promenades", null, null));
+            s.body.addView(k.liveSegmented(new String[]{"Avec les rues", "Tracé seul"}, tiles[0], i -> tiles[0] = i));
+            TextView t = k.text("« Avec les rues » télécharge le fond de carte depuis OpenStreetMap, qui voit donc la zone affichée.", 12.5f, k.muted, false);
+            t.setPadding(k.dp(4), k.dp(8), 0, 0);
+            s.body.addView(t);
+        }
+        s.footer(k.button(R.drawable.ic_check, firstRun ? "Se connecter" : "Enregistrer", Kit.PRIMARY, () -> {
             String u = urlField.getText().toString().trim();
             String t = tokenField.getText().toString().trim();
             if (!u.startsWith("https://")) { urlField.setError("Doit commencer par https://"); return; }
             if (t.isEmpty()) { tokenField.setError("Obligatoire"); return; }
-            prefs.edit().putString("url", u).remove(PREF_PET_CACHE).apply();
+            boolean moved = !u.equals(prefs.getString("url", DEFAULT_URL));
+            SharedPreferences.Editor e = prefs.edit().putString("url", u).putString("theme", themes[theme[0]])
+                    .putBoolean("map_tiles", tiles[0] == 0).remove(PREF_PET_CACHE);
+            if (moved) e.remove(PREF_LAST_DATA);
+            e.apply();
             saveToken(t);
-            dialog.dismiss();
+            s.dialog.dismiss();
+            if (!themes[theme[0]].equals(before)) { recreate(); return; }
             lastSignature = "";
             refresh(true);
         }));
-        dialog.show();
+        s.show();
     }
 
     // ------------------------------------------------------------------ localisation
@@ -1153,7 +1831,7 @@ public class MainActivity extends Activity {
         if (provider == null) { toast("Localisation désactivée sur le téléphone"); cb.done(null); return; }
 
         busy = true;
-        setStatus("📍 Localisation…", MUTED);
+        setStatus("Localisation…", k.muted);
         AtomicBoolean delivered = new AtomicBoolean(false);
         CancellationSignal cancel = new CancellationSignal();
         LocationListener[] listener = new LocationListener[1];
@@ -1242,17 +1920,16 @@ public class MainActivity extends Activity {
             img.setScaleType(ImageView.ScaleType.CENTER_CROP);
             v = img;
         } else {
-            TextView t = text(emoji(p.species), size / 2, TEXT, false);
+            TextView t = k.text(emoji(p.species), size / 2f, k.text, false);
             t.setGravity(Gravity.CENTER);
             v = t;
             if (!u.isEmpty() && !photos.containsKey(u)) loadPhoto(u);
         }
         GradientDrawable circle = new GradientDrawable();
         circle.setShape(GradientDrawable.OVAL);
-        circle.setColor(CARD_2);
+        circle.setColor(k.surface2);
         v.setBackground(circle);
-        v.setClipToOutline(true);
-        v.setLayoutParams(new LinearLayout.LayoutParams(dp(size), dp(size)));
+        v.setLayoutParams(new LinearLayout.LayoutParams(k.dp(size), k.dp(size)));
         v.setContentDescription("Photo de " + p.name);
         return v;
     }
@@ -1281,7 +1958,7 @@ public class MainActivity extends Activity {
                     c.disconnect();
                     bytes = out.toByteArray();
                 }
-                bmp = decodeScaled(bytes, dp(144));
+                bmp = circle(decodeScaled(bytes, k.dp(100)));
             } catch (Exception ignored) { }
             Bitmap result = bmp;
             ui.post(() -> {
@@ -1290,6 +1967,21 @@ public class MainActivity extends Activity {
                 if (result != null) render(true);
             });
         });
+    }
+
+    /** Découpe la photo en rond, centrée. */
+    private static Bitmap circle(Bitmap b) {
+        if (b == null) return null;
+        int size = Math.min(b.getWidth(), b.getHeight());
+        Bitmap out = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888);
+        BitmapShader shader = new BitmapShader(b, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP);
+        Matrix m = new Matrix();
+        m.setTranslate((size - b.getWidth()) / 2f, (size - b.getHeight()) / 2f);
+        shader.setLocalMatrix(m);
+        Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+        p.setShader(shader);
+        new Canvas(out).drawCircle(size / 2f, size / 2f, size / 2f, p);
+        return out;
     }
 
     private static Bitmap decodeScaled(byte[] bytes, int target) {
@@ -1304,20 +1996,11 @@ public class MainActivity extends Activity {
     }
 
     private void photoMenu(Pet p) {
-        List<String> labels = new ArrayList<>();
-        labels.add(p.photo.isEmpty() ? "Ajouter une photo" : "Changer la photo");
-        if (!p.photo.isEmpty()) labels.add("Retirer la photo");
-        new AlertDialog.Builder(this)
-                .setTitle("Photo de " + p.name)
-                .setItems(labels.toArray(new String[0]), (d, which) -> {
-                    if (which == 0) pickPhoto(p);
-                    else new AlertDialog.Builder(this)
-                            .setTitle("Retirer la photo de " + p.name + " ?")
-                            .setPositiveButton("Retirer", (d2, w) -> sendPhoto(p.id, ""))
-                            .setNegativeButton("Annuler", null)
-                            .show();
-                })
-                .setNegativeButton("Annuler", null)
+        if (p.photo.isEmpty()) { pickPhoto(p); return; }
+        new Sheet(k, "Photo de " + p.name)
+                .option(R.drawable.ic_photo_camera, "Changer la photo", "Elle est aussi mise à jour sur la carte Home Assistant", k.accent, () -> pickPhoto(p))
+                .option(R.drawable.ic_delete, "Retirer la photo", null, k.bad, () -> Sheet.confirm(k, "Retirer la photo ?",
+                        "La photo de " + p.name + " sera aussi retirée de Home Assistant.", "Retirer", true, () -> sendPhoto(p.id, "")))
                 .show();
     }
 
@@ -1339,14 +2022,14 @@ public class MainActivity extends Activity {
         if (code != REQ_PHOTO || result != RESULT_OK || data == null || data.getData() == null || photoPetId == null) return;
         Uri uri = data.getData();
         String petId = photoPetId;
-        setStatus("Préparation de la photo…", MUTED);
+        setStatus("Préparation de la photo…", k.muted);
         io.execute(() -> {
             try {
                 String jpeg = prepareJpeg(uri);
                 ui.post(() -> sendPhoto(petId, jpeg));
             } catch (Exception e) {
                 ui.post(() -> {
-                    setStatus("Photo illisible : " + e.getMessage(), ERROR);
+                    setStatus("Photo illisible : " + e.getMessage(), k.bad);
                     toast("Photo illisible");
                 });
             }
@@ -1398,7 +2081,7 @@ public class MainActivity extends Activity {
 
     private void sendPhoto(String petId, String photo) {
         busy = true;
-        setStatus("Envoi de la photo…", MUTED);
+        setStatus("Envoi de la photo…", k.muted);
         io.execute(() -> {
             try {
                 http("POST", "/api/services/pet_manager/update_profile",
@@ -1408,19 +2091,133 @@ public class MainActivity extends Activity {
                     // Même adresse /local/... après le changement : on force le rechargement.
                     photoVersion.put(petId, System.currentTimeMillis());
                     toast(photo.isEmpty() ? "Photo retirée" : "Photo enregistrée");
-                    refresh(false);
+                    refresh(false, true);
                 });
             } catch (Exception e) {
                 ui.post(() -> {
                     busy = false;
-                    setStatus(e.getMessage(), ERROR);
+                    if (isDestroyed()) return;
+                    setStatus(e.getMessage(), k.bad);
                     toast(e.getMessage());
                 });
             }
         });
     }
 
+    // ------------------------------------------------------------------ lecture du journal
+
+    /** Lignes du journal, de la plus récente à la plus ancienne. */
+    private static List<JSONObject> records(Pet p) {
+        List<JSONObject> list = new ArrayList<>();
+        for (int i = 0; i < p.records.length(); i++) {
+            JSONObject r = p.records.optJSONObject(i);
+            if (r != null) list.add(r);
+        }
+        Collections.sort(list, (x, y) -> y.optString("created_at").compareTo(x.optString("created_at")));
+        return list;
+    }
+
+    private static List<JSONObject> pendingCare(Pet p) {
+        List<JSONObject> care = new ArrayList<>();
+        for (JSONObject r : records(p)) {
+            if ("health_event".equals(r.optString("type")) && !r.optString("due_date").isEmpty() && !r.optBoolean("completed")) care.add(r);
+        }
+        Collections.sort(care, (x, y) -> x.optString("due_date").compareTo(y.optString("due_date")));
+        return care;
+    }
+
+    private static boolean isLate(JSONObject r) {
+        LocalDate d = parseDay(r.optString("due_date"));
+        return d != null && d.isBefore(LocalDate.now());
+    }
+
+    private static JSONObject lastWalkRecord(Pet p) {
+        for (JSONObject r : records(p)) if ("walk".equals(r.optString("type"))) return r;
+        return null;
+    }
+
+    private static String lastWalk(Pet p) {
+        JSONObject r = lastWalkRecord(p);
+        return r == null ? null : r.optString("created_at");
+    }
+
+    private static String lastPotty(Pet p, String type) {
+        String best = null;
+        List<JSONArray> lists = new ArrayList<>();
+        lists.add(p.walkEvents);
+        for (JSONObject r : records(p)) if (r.optJSONArray("events") != null) lists.add(r.optJSONArray("events"));
+        for (JSONArray events : lists) {
+            for (int i = 0; i < events.length(); i++) {
+                JSONObject e = events.optJSONObject(i);
+                if (e == null || !type.equals(e.optString("type"))) continue;
+                String at = e.optString("created_at");
+                if (best == null || at.compareTo(best) > 0) best = at;
+            }
+        }
+        return best;
+    }
+
+    private static String note(JSONObject r) {
+        String note = r.optString("note", "");
+        return note.isEmpty() ? r.optString("description", "") : note;
+    }
+
+    private String recordValue(JSONObject r) {
+        String type = r.optString("type");
+        if ("walk".equals(type)) {
+            StringBuilder sb = new StringBuilder(duration(r.optLong("duration_seconds")));
+            double distM = r.optDouble("distance_m", 0);
+            if (distM > 0) sb.append(" · ").append(formatDistance(distM));
+            if (r.optInt("pee_count") > 0) sb.append(" · 💧 ").append(r.optInt("pee_count"));
+            if (r.optInt("poop_count") > 0) sb.append(" · 💩 ").append(r.optInt("poop_count"));
+            return sb.toString();
+        }
+        if ("weight".equals(type)) return kilos(r.optDouble("value", 0));
+        if (r.has("value") && !r.isNull("value")) return number(r.optDouble("value")) + " " + r.optString("unit", "");
+        return "";
+    }
+
     // ------------------------------------------------------------------ formats
+
+    private static String kilos(double v) { return String.format(FR, v == Math.rint(v * 10) / 10 ? "%.1f kg" : "%.2f kg", v); }
+
+    /** Nombre à remettre dans un champ de saisie. */
+    private static String plain(double v) {
+        return v == Math.rint(v) ? String.valueOf((long) v) : String.valueOf(Math.round(v * 100) / 100.0);
+    }
+
+    private static String day(String value) {
+        LocalDate d = value.length() > 10 ? localDate(value) : parseDay(value);
+        return d == null ? "—" : d.format(DateTimeFormatter.ofPattern(d.getYear() == LocalDate.now().getYear() ? "d MMM" : "d MMM yyyy", FR));
+    }
+
+    private static String dayTitle(LocalDate d) {
+        if (d == null) return "Date inconnue";
+        LocalDate now = LocalDate.now();
+        if (d.equals(now)) return "Aujourd'hui";
+        if (d.equals(now.minusDays(1))) return "Hier";
+        String s = d.format(DateTimeFormatter.ofPattern(d.getYear() == now.getYear() ? "EEEE d MMMM" : "EEEE d MMMM yyyy", FR));
+        return s.substring(0, 1).toUpperCase(FR) + s.substring(1);
+    }
+
+    private static String ago(String value) {
+        OffsetDateTime t = parseDateTime(value);
+        if (t == null) return "—";
+        long m = Math.max(0, Duration.between(t.toInstant(), java.time.Instant.now()).toMinutes());
+        if (m < 1) return "à l'instant";
+        if (m < 60) return "il y a " + m + " min";
+        if (m < 24 * 60) return "il y a " + m / 60 + " h";
+        return "il y a " + m / (24 * 60) + " j";
+    }
+
+    private static String age(String birth) {
+        LocalDate d = birth == null || birth.isEmpty() ? null : parseDay(birth);
+        if (d == null || d.isAfter(LocalDate.now())) return "";
+        Period p = Period.between(d, LocalDate.now());
+        if (p.getYears() >= 2) return p.getYears() + " ans";
+        int months = p.getYears() * 12 + p.getMonths();
+        return months >= 1 ? months + " mois" : ChronoUnit.DAYS.between(d, LocalDate.now()) + " jours";
+    }
 
     private static OffsetDateTime parseDateTime(String value) {
         try { return OffsetDateTime.parse(value); } catch (Exception e) { return null; }
@@ -1484,16 +2281,23 @@ public class MainActivity extends Activity {
         }
     }
 
-    private static String typeIcon(String type) {
+    private static int typeIcon(String type) {
         switch (type) {
-            case "weight": return "⚖️";
-            case "meal": return "🍽️";
-            case "water": return "💧";
-            case "health_event": return "🩺";
-            case "walk": return "🐾";
-            case "pee": return "💦";
-            case "poop": return "💩";
-            default: return "•";
+            case "weight": return R.drawable.ic_monitor_weight;
+            case "meal": return R.drawable.ic_restaurant;
+            case "water": return R.drawable.ic_water_drop;
+            case "health_event": return R.drawable.ic_medical_services;
+            case "walk": return R.drawable.ic_directions_walk;
+            default: return R.drawable.ic_pets;
+        }
+    }
+
+    private int typeColor(String type) {
+        switch (type) {
+            case "meal": return k.warn;
+            case "water": return k.good;
+            case "health_event": return k.bad;
+            default: return k.accent;
         }
     }
 
@@ -1505,152 +2309,11 @@ public class MainActivity extends Activity {
         return "cat".equals(species) ? "Chat" : "dog".equals(species) ? "Chien" : "Animal";
     }
 
-    // ------------------------------------------------------------------ vues
+    // ------------------------------------------------------------------ messages
 
-    private int dp(int v) {
-        return Math.round(TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v, getResources().getDisplayMetrics()));
-    }
+    private static String waiting(int n) { return n > 1 ? " actions en attente" : " action en attente"; }
 
-    private LinearLayout vertical() {
-        LinearLayout l = new LinearLayout(this);
-        l.setOrientation(LinearLayout.VERTICAL);
-        return l;
-    }
-
-    private LinearLayout horizontal() {
-        LinearLayout l = new LinearLayout(this);
-        l.setOrientation(LinearLayout.HORIZONTAL);
-        return l;
-    }
-
-    private LinearLayout.LayoutParams weight() { return new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1); }
-    private LinearLayout.LayoutParams wrap() { return new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT); }
-    private LinearLayout.LayoutParams matchWrap() { return new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT); }
-
-    private View gap() {
-        View v = new View(this);
-        v.setLayoutParams(new LinearLayout.LayoutParams(dp(8), 1));
-        return v;
-    }
-
-    private void space(int height) { space(content, height); }
-
-    private void space(LinearLayout parent, int height) {
-        View v = new View(this);
-        parent.addView(v, new LinearLayout.LayoutParams(1, dp(height)));
-    }
-
-    private GradientDrawable round(int color, int radius) {
-        GradientDrawable g = new GradientDrawable();
-        g.setColor(color);
-        g.setCornerRadius(dp(radius));
-        return g;
-    }
-
-    private TextView text(String s, int sp, int color, boolean bold) {
-        TextView t = new TextView(this);
-        t.setText(s);
-        t.setTextSize(TypedValue.COMPLEX_UNIT_SP, sp);
-        t.setTextColor(color);
-        if (bold) t.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
-        return t;
-    }
-
-    private TextView sectionTitle(String s) {
-        TextView t = text(s, 16, TEXT, true);
-        t.setPadding(dp(4), 0, 0, dp(8));
-        return t;
-    }
-
-    private LinearLayout card() {
-        LinearLayout c = vertical();
-        c.setPadding(dp(16), dp(14), dp(16), dp(14));
-        c.setBackground(round(CARD, 18));
-        return c;
-    }
-
-    private View stat(String value, String label) {
-        LinearLayout c = vertical();
-        c.setPadding(dp(14), dp(12), dp(14), dp(12));
-        c.setBackground(round(CARD, 14));
-        c.addView(text(value, 22, TEXT, true));
-        c.addView(text(label, 12, MUTED, false));
-        return c;
-    }
-
-    private Button bigButton(String label, boolean primary) {
-        Button b = new Button(this);
-        b.setText(label);
-        b.setAllCaps(false);
-        b.setTextSize(TypedValue.COMPLEX_UNIT_SP, 17);
-        b.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
-        b.setTextColor(primary ? ON_PRIMARY : TEXT);
-        b.setBackground(round(primary ? PRIMARY : CARD_2, 14));
-        b.setMinHeight(dp(58));
-        b.setStateListAnimator(null);
-        return b;
-    }
-
-    private Button smallActionButton(String label, View.OnClickListener click) {
-        Button b = new Button(this);
-        b.setText(label);
-        b.setAllCaps(false);
-        b.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
-        b.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
-        b.setTextColor(TEXT);
-        b.setBackground(round(CARD_2, 10));
-        b.setPadding(dp(10), dp(4), dp(10), dp(4));
-        b.setMinHeight(dp(34));
-        b.setMinimumHeight(dp(34));
-        b.setMinWidth(0);
-        b.setMinimumWidth(0);
-        b.setStateListAnimator(null);
-        b.setOnClickListener(click);
-        return b;
-    }
-
-    private Button pill(String label, boolean selected) {
-        Button b = new Button(this);
-        b.setText(label);
-        b.setAllCaps(false);
-        b.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
-        b.setTextColor(selected ? ON_PRIMARY : TEXT);
-        b.setBackground(round(selected ? PRIMARY : CARD, 22));
-        b.setPadding(dp(18), 0, dp(18), 0);
-        b.setMinHeight(dp(44));
-        b.setStateListAnimator(null);
-        return b;
-    }
-
-    private View action(String icon, String label, View.OnClickListener click) {
-        LinearLayout c = vertical();
-        c.setGravity(Gravity.CENTER);
-        c.setPadding(0, dp(12), 0, dp(12));
-        c.setBackground(round(CARD, 14));
-        TextView i = text(icon, 24, TEXT, false);
-        i.setGravity(Gravity.CENTER);
-        TextView l = text(label, 13, TEXT, true);
-        l.setGravity(Gravity.CENTER);
-        c.addView(i, matchWrap());
-        c.addView(l, matchWrap());
-        c.setClickable(true);
-        c.setOnClickListener(click);
-        return c;
-    }
-
-    private TextView iconButton(String label, View.OnClickListener click) {
-        TextView t = text(label, 22, TEXT, false);
-        t.setPadding(dp(12), dp(4), dp(12), dp(4));
-        t.setOnClickListener(click);
-        return t;
-    }
-
-    private EditText input(String hint) {
-        EditText e = new EditText(this);
-        e.setHint(hint);
-        e.setSingleLine(true);
-        return e;
-    }
+    private void space(int height) { k.space(content, height); }
 
     private void setStatus(String message, int color) {
         statusLine.setText(message);
@@ -1658,7 +2321,8 @@ public class MainActivity extends Activity {
         statusLine.setVisibility(TextUtils.isEmpty(message) ? View.GONE : View.VISIBLE);
     }
 
+    /** Peut être appelé depuis n'importe quel fil. */
     private void toast(String message) {
-        Toast.makeText(this, message, Toast.LENGTH_SHORT).show();
+        ui.post(() -> { if (!isDestroyed()) Toast.makeText(this, message, Toast.LENGTH_SHORT).show(); });
     }
 }
