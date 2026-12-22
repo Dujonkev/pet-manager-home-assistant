@@ -14,7 +14,8 @@ import voluptuous as vol
 from homeassistant.components.frontend import add_extra_js_url
 from homeassistant.components.http import StaticPathConfig
 from homeassistant.config_entries import ConfigEntryState
-from homeassistant.core import HomeAssistant, ServiceCall, SupportsResponse, callback
+from homeassistant.const import EVENT_HOMEASSISTANT_STOP
+from homeassistant.core import Event, HomeAssistant, ServiceCall, SupportsResponse, callback
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.dispatcher import async_dispatcher_send
@@ -90,9 +91,9 @@ def _read_manifest_version() -> str:
     manifest_path = Path(__file__).parent / "manifest.json"
     try:
         data = json.loads(manifest_path.read_text(encoding="utf-8"))
-        return str(data.get("version", "0.10.1"))
+        return str(data.get("version", "0.10.2"))
     except (OSError, ValueError):
-        return "0.10.1"
+        return "0.10.2"
 
 
 def _delete_photo_file(www_path: str, pet_id: str) -> None:
@@ -224,7 +225,13 @@ async def async_setup(hass: HomeAssistant, config: dict[str, Any]) -> bool:
         def _daily_reminders(now: datetime) -> None:
             hass.async_create_task(_async_check_care_reminders(hass, now))
 
-        async_track_time_change(hass, _daily_reminders, hour=8, minute=0, second=0)
+        unsub = async_track_time_change(hass, _daily_reminders, hour=8, minute=0, second=0)
+
+        @callback
+        def _stop_reminders(_event: Event) -> None:
+            unsub()
+
+        hass.bus.async_listen_once(EVENT_HOMEASSISTANT_STOP, _stop_reminders)
 
     return True
 
