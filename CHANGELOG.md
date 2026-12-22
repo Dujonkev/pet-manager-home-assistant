@@ -1,5 +1,9 @@
 # Journal des versions
 
+## 0.10.1
+
+- **Correction** : le plan s'affiche de nouveau. OpenStreetMap renvoyait une image « Access blocked » à la place du fond de carte.
+
 ## 0.10.0
 
 - **Deux nouveaux capteurs** : « Temps de promenade aujourd'hui » (promenade en cours comprise) et « Dernier repas ».
