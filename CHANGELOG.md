@@ -1,5 +1,10 @@
 # Journal des versions
 
+## 0.10.2
+
+- **Correction** : le rappel quotidien des soins est arrêté proprement à l'arrêt de Home Assistant.
+- Les tests tournent aussi sur la version actuelle de Home Assistant.
+
 ## 0.10.1
 
 - **Correction** : le plan s'affiche de nouveau. OpenStreetMap renvoyait une image « Access blocked » à la place du fond de carte.
