@@ -130,7 +130,9 @@ Domaine `pet_manager` ; `pet_id` est requis partout.
 
 ## 📱 Application Android
 
-Application Android légère sans dépendance externe (`android/`), compilée en APK sur chaque release. Consultez [android/README.md](android/README.md) pour l'installation et la compilation.
+![Aperçu de l'application Android](docs/appli-android.png)
+
+Promenades avec plan, santé, statistiques, journal et saisie rapide, en thème clair ou sombre. Application légère sans dépendance externe (`android/`), compilée en APK sur chaque release. Consultez [android/README.md](android/README.md) pour l'installation et la compilation.
 
 ## 🔒 Données et confidentialité
 

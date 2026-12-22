@@ -1,5 +1,17 @@
 # Journal des versions
 
+## 0.9.1 — application Android 2.0
+
+- **Nouveau design** : quatre onglets (Accueil, Santé, Stats, Journal), thème clair ou sombre, fiches qui remontent du bas de l'écran, et affichage qui ne passe plus sous la barre d'état d'Android 15.
+- **Plan des promenades** : tracé GPS avec les pipis et cacas, pendant la promenade ou depuis le journal.
+- **Statistiques** sur 7 ou 30 jours : temps de promenade, distance, besoins, nourriture et eau.
+- **Santé** : courbe de poids, soins en retard signalés, historique, et carnet en français à partager avec le vétérinaire.
+- **Journal** filtrable par type, avec modification des lignes (quantité, note, échéance, répétition).
+- **Profil modifiable** : nom, espèce, race et date de naissance.
+- **Notification de promenade** avec chrono et boutons Pipi / Caca, et raccourcis sur l'icône de l'appli.
+- **Saisie rapide** : les dernières quantités sont proposées d'un appui.
+- **Hors ligne** : l'appli s'ouvre avec les dernières données connues (chiffrées) et montre tout de suite les actions en attente.
+
 ## 0.9.0 — fiabilité, sécurité, calendrier, boutons et carte v2
 
 ### Fiabilité et sécurité
