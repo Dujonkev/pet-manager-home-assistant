@@ -213,7 +213,9 @@ async def async_setup(hass: HomeAssistant, config: dict[str, Any]) -> bool:
         if await hass.async_add_executor_job(vendor_dir.is_dir):
             static_paths.append(StaticPathConfig("/pet_manager/vendor", str(vendor_dir), True))
         await hass.http.async_register_static_paths(static_paths)
-        add_extra_js_url(hass, f"/pet_manager/pet-manager-card.js?v={version}")
+        # Sans le frontend (tests, installations minimales), la carte n'a rien à charger.
+        if "frontend" in hass.config.components:
+            add_extra_js_url(hass, f"/pet_manager/pet-manager-card.js?v={version}")
 
     if not hass.services.has_service(DOMAIN, "get_events"):
         _register_services(hass)

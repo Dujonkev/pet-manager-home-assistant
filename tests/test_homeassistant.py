@@ -240,8 +240,10 @@ async def test_due_care_reminder_sent_once_even_under_concurrency(hass):
     notify.assert_awaited_once()
     assert notify.await_args.args[0].data["title"].startswith("Pet Manager")
 
-    # Concurrent reminder checks must not duplicate notifications
-    record["reminder_sent"] = False
+    # Concurrent reminder checks must not duplicate notifications.
+    # Les attributs d'état sont une copie : on réarme le soin dans les données de l'intégration.
+    stored = next(r for r in entry.runtime_data.records if r["id"] == record["id"])
+    stored["reminder_sent"] = False
     notify.reset_mock()
     await asyncio.gather(
         _async_check_pet_care_reminders(hass, entry.runtime_data, dt_util.now()),
