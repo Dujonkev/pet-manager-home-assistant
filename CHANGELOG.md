@@ -1,5 +1,10 @@
 # Journal des versions
 
+## 0.10.0
+
+- **Deux nouveaux capteurs** : « Temps de promenade aujourd'hui » (promenade en cours comprise) et « Dernier repas ».
+- **Carte modernisée** : bandeau coloré, promenade en cours mise en avant, textes et boutons plus grands, dernier repas et temps de promenade du jour.
+
 ## 0.9.1 — application Android 2.0
 
 - **Nouveau design** : quatre onglets (Accueil, Santé, Stats, Journal), thème clair ou sombre, fiches qui remontent du bas de l'écran, et affichage qui ne passe plus sous la barre d'état d'Android 15.

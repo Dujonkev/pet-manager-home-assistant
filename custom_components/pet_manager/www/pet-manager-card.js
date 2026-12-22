@@ -6,7 +6,7 @@
  * - Interactive local Leaflet 1.9.4 walk map via pet_manager.get_walk_track
  * - Copyable & printable Veterinary Summary via pet_manager.export_summary
  */
-const PM_VERSION = "0.9.1";
+const PM_VERSION = "0.10.0";
 const PAGE_SIZE = 30;
 const LEAFLET_JS_URL = "/pet_manager/vendor/leaflet.js";
 const LEAFLET_CSS_URL = "/pet_manager/vendor/leaflet.css";
@@ -576,17 +576,18 @@ class PetManagerCard extends HTMLElement {
         ha-card{padding:16px;overflow:hidden}
         button{font:inherit;cursor:pointer;color:inherit}
         button:disabled{opacity:.42;cursor:not-allowed}
-        .hero{display:flex;align-items:center;gap:14px;padding:18px;margin:-16px -16px 16px;background:linear-gradient(125deg,color-mix(in srgb,var(--primary-color) 20%,var(--card-background-color,#fff)),var(--card-background-color,#fff) 72%);border-bottom:1px solid var(--divider-color)}
-        .avatar{width:82px;height:82px;flex:0 0 82px;border-radius:24px;object-fit:cover;background:var(--secondary-background-color);border:2px solid var(--card-background-color);box-shadow:0 4px 16px #0002;display:grid;place-items:center;font-size:30px}
-        h2{font-size:22px;line-height:1.2;margin:0 0 5px}
+        .hero{display:flex;align-items:center;gap:14px;padding:18px;margin:-16px -16px 16px;background:linear-gradient(135deg,#0b7f92,#5445c9);color:#fff}
+        .hero .muted,.hero .sub{color:#ffffffe0}.hero .pill{background:#ffffff33;color:#fff;font-size:12.5px;font-weight:600}
+        .avatar{width:82px;height:82px;flex:0 0 82px;border-radius:50%;object-fit:cover;background:var(--secondary-background-color);border:3px solid #ffffffb0;box-shadow:0 4px 16px #0002;display:grid;place-items:center;font-size:30px}
+        h2{font-size:23px;line-height:1.2;margin:0 0 5px}
         .muted,small{color:var(--secondary-text-color)}
         .sub{font-size:13px}
         .pill{display:inline-flex;align-items:center;margin-top:7px;padding:4px 9px;border-radius:20px;background:var(--secondary-background-color);font-size:11px;white-space:nowrap}
         .pill.on{background:color-mix(in srgb,var(--warning-color,#e6a23c) 25%,transparent);color:var(--primary-text-color);font-weight:700}
-        .stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-bottom:6px}
-        .stat{padding:12px 10px;border-radius:13px;background:var(--secondary-background-color);min-width:0}
+        .stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-bottom:6px}
+        .stat{padding:12px;border-radius:16px;background:var(--secondary-background-color);min-width:0}
         .stat .value{font-size:20px;font-weight:750;line-height:1.2;overflow-wrap:anywhere}
-        .stat small{display:block;font-size:11px;margin-top:4px}
+        .stat small{display:block;font-size:12.5px;margin-top:4px}
         .sparkline-box{margin-top:10px;padding:10px 12px;border:1px solid var(--divider-color);border-radius:13px;background:var(--secondary-background-color)}
         .sparkline-head{display:flex;justify-content:space-between;align-items:center;font-size:12px;margin-bottom:4px}
         .sparkline-svg{width:100%;height:70px;display:block}
@@ -594,8 +595,8 @@ class PetManagerCard extends HTMLElement {
         .section{margin-top:20px}
         .section-head{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px;flex-wrap:wrap}
         .section-head-actions{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
-        .section h3{font-size:15px;margin:0;font-weight:750}
-        .panel{padding:14px;border:1px solid var(--divider-color);border-radius:15px;background:var(--secondary-background-color)}
+        .section h3{font-size:16px;margin:0;font-weight:750}
+        .panel{padding:14px;border:0;border-radius:18px;background:var(--secondary-background-color)}
         .walk-status{display:flex;align-items:center;gap:8px;font-size:13px;font-weight:700;margin-bottom:12px;flex-wrap:wrap}
         .walk-status small{font-weight:500;width:100%;padding-left:17px}
         .status-dot{width:9px;height:9px;border-radius:50%;background:var(--success-color,#43a047);flex:0 0 9px}
@@ -604,10 +605,10 @@ class PetManagerCard extends HTMLElement {
         .walk-actions{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
         .walk-bottom{display:flex;gap:8px;margin-top:8px}
         .walk-bottom .btn{flex:1}
-        .btn{min-height:42px;padding:8px;border:1px solid var(--divider-color);border-radius:10px;background:var(--card-background-color);font-size:13px;font-weight:650}
-        .btn.primary{background:var(--primary-color);color:var(--text-primary-color);border-color:transparent}
+        .btn{min-height:46px;padding:8px;border:1px solid var(--divider-color);border-radius:14px;background:var(--card-background-color);font-size:14px;font-weight:650}
+        .btn.primary{background:#0b7a8c;color:#fff;border-color:transparent}
         .alert{padding:10px 12px;border-radius:10px;background:var(--error-color);color:#fff}
-        .care-row{display:flex;justify-content:space-between;gap:8px;padding:7px 0;font-size:13px}
+        .care-row{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:9px 0;font-size:14px}
         .care-row+.care-row{border-top:1px solid var(--divider-color)}
         .care-row b{white-space:nowrap}
         .care-row.late span:first-child{color:var(--error-color,#db4437)}
@@ -615,10 +616,10 @@ class PetManagerCard extends HTMLElement {
         .care-side .small-btn{padding:3px 8px;font-size:11px}
         .empty-care{font-size:13px;color:var(--success-color,var(--primary-text-color))}
         .actions{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
-        .action{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;min-height:68px;border:1px solid var(--divider-color);border-radius:13px;background:var(--secondary-background-color);font-weight:600;font-size:12px}
-        .action span{font-size:21px}
+        .action{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;min-height:78px;border:0;border-radius:18px;background:var(--secondary-background-color);font-weight:650;font-size:13px}
+        .action span{font-size:25px}
         .action.selected{background:var(--primary-color);color:var(--text-primary-color);border-color:transparent}
-        .small-btn{padding:7px 10px;border:1px solid var(--divider-color);border-radius:9px;background:var(--secondary-background-color);font-size:12px}
+        .small-btn{min-height:36px;padding:7px 12px;border:1px solid var(--divider-color);border-radius:12px;background:var(--secondary-background-color);font-size:12px}
         .danger{color:var(--error-color)}
         .toolbar{display:flex;flex-wrap:wrap;gap:7px;margin-top:9px}
         .filters{display:flex;gap:7px;flex-wrap:wrap;margin:8px 0}
@@ -626,11 +627,11 @@ class PetManagerCard extends HTMLElement {
         .filters input{flex:1;min-width:130px;width:auto}
         .filters select{max-width:155px;width:auto}
         .event{display:flex;align-items:center;gap:10px;padding:11px 0;border-bottom:1px solid var(--divider-color)}
-        .event-icon{width:34px;height:34px;flex:0 0 34px;border-radius:11px;background:var(--secondary-background-color);display:grid;place-items:center}
+        .event-icon{width:40px;height:40px;flex:0 0 40px;border-radius:13px;font-size:18px;background:var(--secondary-background-color);display:grid;place-items:center}
         .event-main{flex:1;min-width:0}
-        .event-main b{font-size:13px}
-        .event-main small{display:block;font-size:11px;margin-top:3px}
-        .event-main strong{display:block;font-size:13px;margin-top:4px}
+        .event-main b{font-size:14.5px}
+        .event-main small{display:block;font-size:12.5px;margin-top:3px}
+        .event-main strong{display:block;font-size:13.5px;margin-top:4px}
         .event-main p{font-size:12px;color:var(--secondary-text-color);margin:4px 0 0;overflow-wrap:anywhere}
         .event-actions{display:flex;gap:4px}
         .event-actions button{width:32px;height:32px;border:0;border-radius:8px;background:var(--secondary-background-color)}
@@ -656,6 +657,10 @@ class PetManagerCard extends HTMLElement {
         .warn{padding:12px;border-radius:10px;background:color-mix(in srgb,var(--warning-color,#e6a23c) 18%,transparent);font-size:13px;margin-bottom:10px}
         details summary{cursor:pointer;font-weight:650;font-size:14px;padding:4px 0}
         details{margin-top:15px}
+        .panel.walking{background:linear-gradient(135deg,#0b7f92,#5445c9);color:#fff}
+        .panel.walking .btn{background:#fff;color:#4338a8;border-color:transparent}
+        .panel.walking small,.panel.walking .muted{color:#ffffffe0}
+        .panel.walking .status-dot.active{background:#fff;box-shadow:0 0 0 4px #ffffff44}
         #more{width:100%;margin-top:10px}
         @media(max-width:430px){
           .stats{grid-template-columns:repeat(2,minmax(0,1fr))}
@@ -864,6 +869,20 @@ class PetManagerCard extends HTMLElement {
       stat(weight ?? "—", t.stat_weight) +
       stat(records.filter((r) => r.type === "meal" && isToday(r)).length, t.stat_meals) +
       stat(records.filter((r) => r.type === "walk" && isToday(r)).length, t.stat_walks) +
+      (() => {
+        // Dernier repas et temps de promenade : deux réponses utiles à toute la famille.
+        const meal = records.filter((r) => r.type === "meal").sort(byDate)[0];
+        const w = this._walkInfo();
+        const start = w.active ? this.parseDate(w.startedAt) : null;
+        const seconds =
+          records.filter((r) => r.type === "walk" && isToday(r)).reduce((n, r) => n + (Number(r.duration_seconds) || 0), 0) +
+          (start ? (Date.now() - Math.max(start.getTime(), today.getTime())) / 1000 : 0);
+        const fr = t.locale?.startsWith("fr");
+        return (
+          stat(meal ? this.ago(meal.created_at) : "—", fr ? "dernier repas" : "last meal") +
+          stat(seconds ? this.duration(seconds) : "0 min", fr ? "de promenade aujourd'hui" : "walked today")
+        );
+      })() +
       stat(care.length, t.stat_care);
 
     // Inline SVG weight trend sparkline
@@ -977,6 +996,7 @@ class PetManagerCard extends HTMLElement {
       };
       detail = `<small>${t.last_potty_line(last("pee"), last("poop"))}</small>`;
     }
+    this.$("walk-status").closest(".panel")?.classList.toggle("walking", Boolean(w.active));
     this.$("walk-status").innerHTML =
       `<span class="status-dot ${w.active ? "active" : ""}"></span>` +
       `${w.active ? t.walk_active_label : t.walk_idle_label}${detail}`;

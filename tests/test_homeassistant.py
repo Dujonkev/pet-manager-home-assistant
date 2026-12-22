@@ -600,3 +600,26 @@ async def test_sensor_names_are_translated(hass, language, expected):
     names = {s.attributes.get("friendly_name") for s in hass.states.async_all("sensor")}
     assert f"Max {expected}" in names
     assert all(name and name != "Max" for name in names)
+
+
+@pytest.mark.asyncio
+async def test_last_meal_and_walk_time_today(hass):
+    entry = await setup_pet(hass)
+    registry = er.async_get(hass)
+
+    def by_key(key):
+        entity_id = next(
+            e.entity_id
+            for e in er.async_entries_for_config_entry(registry, entry.entry_id)
+            if e.translation_key == key
+        )
+        return hass.states.get(entity_id)
+
+    assert by_key("last_meal").state == "unknown"
+    assert float(by_key("walk_time_today").state) == 0
+    await hass.services.async_call(
+        DOMAIN, "log_meal", {"pet_id": "max", "amount_g": 150}, blocking=True
+    )
+    await hass.async_block_till_done()
+    assert by_key("last_meal").state not in ("unknown", "unavailable")
+    assert by_key("last_meal").attributes["amount_g"] == 150

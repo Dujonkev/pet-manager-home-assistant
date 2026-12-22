@@ -10,7 +10,13 @@ from homeassistant.components.sensor import (
     SensorEntity,
     SensorStateClass,
 )
-from homeassistant.const import Platform, UnitOfLength, UnitOfMass, UnitOfVolume
+from homeassistant.const import (
+    Platform,
+    UnitOfLength,
+    UnitOfMass,
+    UnitOfTime,
+    UnitOfVolume,
+)
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
@@ -74,6 +80,8 @@ async def async_setup_entry(
         PetDailyConsumptionSensor(entry, pet, "meal", "food_today", UnitOfMass.GRAMS),
         PetDailyConsumptionSensor(entry, pet, "water", "water_today", UnitOfVolume.MILLILITERS),
         PetAgeSensor(entry, pet),
+        PetWalkTimeTodaySensor(entry, pet),
+        PetLastMealSensor(entry, pet),
     ]
 
     for option_key, suffix, icon in LINKED_SENSOR_OPTIONS:
@@ -318,6 +326,70 @@ class PetDailyConsumptionSensor(PetPeriodicSensor):
             "pet_id": self.entry.data["pet_id"],
             "count": len(self._today_records()),
         }
+
+
+class PetWalkTimeTodaySensor(PetPeriodicSensor):
+    """Minutes walked today, including the walk in progress."""
+
+    _attr_state_class = SensorStateClass.TOTAL
+    _attr_device_class = SensorDeviceClass.DURATION
+    _attr_native_unit_of_measurement = UnitOfTime.MINUTES
+    _attr_suggested_display_precision = 0
+    _refresh_interval = timedelta(minutes=1)
+
+    def __init__(self, entry: PetManagerConfigEntry, pet: PetRuntimeData) -> None:
+        super().__init__(entry, pet, "walk_time_today")
+
+    @property
+    def native_value(self) -> int:
+        midnight = dt_util.start_of_local_day()
+        seconds = 0.0
+        for record in self.pet.records:
+            if record.get("type") != "walk":
+                continue
+            ended = parse_datetime_utc(record.get("created_at"))
+            if ended and ended >= midnight:
+                seconds += float(record.get("duration_seconds") or 0)
+        if self.pet.active_walk:
+            started = parse_datetime_utc(self.pet.active_walk.get("started_at"))
+            if started:
+                seconds += max(0.0, (dt_util.utcnow() - max(started, midnight)).total_seconds())
+        return round(seconds / 60)
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        return {"pet_id": self.entry.data["pet_id"]}
+
+
+class PetLastMealSensor(PetPeriodicSensor):
+    """Timestamp of the last logged meal."""
+
+    _attr_device_class = SensorDeviceClass.TIMESTAMP
+
+    def __init__(self, entry: PetManagerConfigEntry, pet: PetRuntimeData) -> None:
+        super().__init__(entry, pet, "last_meal")
+
+    def _latest(self) -> tuple[Any, dict[str, Any] | None]:
+        meals = [
+            (when, record)
+            for record in self.pet.records
+            if record.get("type") == "meal"
+            and (when := parse_datetime_utc(record.get("created_at"))) is not None
+        ]
+        return max(meals, key=lambda item: item[0]) if meals else (None, None)
+
+    @property
+    def native_value(self) -> Any:
+        return self._latest()[0]
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        when, record = self._latest()
+        attrs: dict[str, Any] = {"pet_id": self.entry.data["pet_id"]}
+        if when is not None and record is not None:
+            attrs["amount_g"] = record.get("value")
+            attrs["minutes_since"] = max(0, int((dt_util.utcnow() - when).total_seconds() // 60))
+        return attrs
 
 
 class PetAgeSensor(PetPeriodicSensor):

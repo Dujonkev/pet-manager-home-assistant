@@ -118,6 +118,12 @@
       },
       "s30d_bowl_2": {
         "default": "mdi:bowl"
+      },
+      "walk_time_today": {
+        "default": "mdi:timer-outline"
+      },
+      "last_meal": {
+        "default": "mdi:food-drumstick"
       }
     }
   },
