@@ -1,6 +1,9 @@
 {
   "domain": "pet_manager",
   "name": "Pet Manager",
+  "after_dependencies": [
+    "frontend"
+  ],
   "codeowners": [
     "@Dujonkev"
   ],
@@ -12,6 +15,9 @@
   "integration_type": "service",
   "iot_class": "local_push",
   "issue_tracker": "https://github.com/Dujonkev/pet-manager-home-assistant/issues",
+  "loggers": [
+    "custom_components.pet_manager"
+  ],
   "requirements": [],
-  "version": "0.8.0"
+  "version": "0.9.0"
 }

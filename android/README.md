@@ -3,16 +3,18 @@
 Petite application Android (Java, sans dépendance externe) pour piloter Pet Manager depuis le téléphone :
 
 - choix de l'animal ;
-- promenade : démarrer, **Pipi** / **Caca** avec la position GPS du téléphone, chrono, terminer ;
-- poids, repas, eau et soins ;
-- résumé du jour, rappels de soins et journal (appui long pour supprimer une entrée).
+- promenade : démarrer, **Pipi** / **Caca** avec la position GPS du téléphone, chrono, **distance en direct**, terminer ;
+- **file d'attente hors ligne** pour les actions de promenade et besoins en zone sans réseau (synchronisation automatique au retour du réseau) ;
+- poids, repas, eau et soins (**récurrence `repeat_days`** et bouton **« ✓ Fait »**) ;
+- résumé du jour, rappels de soins et journal (distance des promenades, appui long pour supprimer une entrée) ;
+- **sécurité & bande passante** : HTTPS obligatoire, jeton d'accès longue durée chiffré avec **Android Keystore (AES/GCM)** et synchronisation ciblée (`get_events` + entités de l'animal).
 
-Elle utilise l'API REST de Home Assistant avec un jeton d'accès longue durée et nécessite Pet Manager **0.5.3 ou plus**.
+Elle utilise l'API REST de Home Assistant avec un jeton d'accès longue durée et nécessite Pet Manager **0.8.0 ou plus**.
 
 ## Installation
 
 1. Téléchargez `PetManager-<version>.apk` sur le téléphone et ouvrez-le (autorisez l'installation depuis cette source si Android le demande).
-2. Au premier lancement, saisissez l'adresse de Home Assistant et un jeton : **profil → Sécurité → Jetons d'accès longue durée → Créer un jeton**.
+2. Au premier lancement, saisissez l'adresse **HTTPS** de Home Assistant et un jeton : **profil → Sécurité → Jetons d'accès longue durée → Créer un jeton**.
 3. Autorisez la localisation au premier « Pipi » ou « Caca » pour enregistrer la position du téléphone. Sans autorisation, Pet Manager utilise l'entité de position configurée dans l'intégration.
 
 ## Compilation

@@ -1,5 +1,21 @@
 # Journal des versions
 
+## 0.9.0 — fiabilité, sécurité, calendrier, boutons et carte v2
+
+### Fiabilité et sécurité
+- **Verrou par animal et écritures temporisées** : protège les sauvegardes concurrentes et limite l'usure SD/SSD lors du suivi GPS des promenades (flush automatique au déchargement).
+- **Correction des rappels en double au démarrage** : chaque profil vérifie uniquement ses propres soins et marque `reminder_sent` sous verrou avant l'envoi des notifications.
+- **Validation stricte des photos** : vérification des octets magiques JPEG, taille <= 2 Mo, confinement dans `/config/www/pet_manager/` et restriction des URL à `/local/` ou `https://`.
+- **Filtre anti-sauts GPS** : rejette les sauts irréalistes (> 50 km/h ou > 500 m en moins de 10 s) pendant les promenades.
+- **Normalisation UTC** des horodatages naïfs, remise à zéro à minuit pour `walks_today`, sélecteurs vidables dans les options et nettoyage automatique des capteurs liés orphelins.
+- **Application Android 1.1.0** : suppression de l'URL personnelle par défaut et du trafic HTTP en clair, chiffrement du jeton via Android Keystore (AES/GCM), polling ciblé via `get_events` et états d'entités, distance en direct/historique, bouton « ✓ Fait », récurrence `repeat_days` et file d'attente hors ligne.
+
+### Standards Home Assistant 2025/2026 & Nouveautés
+- Migration vers `entry.runtime_data`, `Platform`, unités typées, `PARALLEL_UPDATES = 0`, `icons.json`, `ServiceValidationError` traduites, `async_step_reconfigure`, `repairs.py` et enregistrement automatique de la carte Lovelace.
+- **Nouvelles plateformes et entités** : `calendar` (soins à venir et projections récurrentes), `binary_sensor` (`walk_active`, `care_overdue`), `button` (`start_walk`, `end_walk`, `log_pee`, `log_poop`), capteurs `food_today`, `water_today` et `age`, statut `walk_status` en `ENUM` traduit.
+- **Nouveaux services** : `pet_manager.get_walk_track` et `pet_manager.export_summary` (rapport vétérinaire Markdown).
+- **Carte Lovelace v2** : multilingue FR/EN, historique complet via `get_events`, courbe de poids SVG, carte interactive Leaflet 1.9.4 locale des promenades, filtre Pipi/Caca fonctionnel, édition corrigée et résumé vétérinaire copiable/imprimable.
+
 ## 0.8.0 — journal allégé, export et noms traduits
 
 - **Le journal complet n'est plus enregistré dans l'historique de Home Assistant** : il y était recopié à chaque événement, avec un avertissement au-delà de 16 Ko. La carte et l'appli le voient toujours.

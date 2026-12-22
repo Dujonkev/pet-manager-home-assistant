@@ -17,8 +17,12 @@ import android.os.Bundle;
 import android.os.CancellationSignal;
 import android.os.Handler;
 import android.os.Looper;
+import android.security.keystore.KeyGenParameterSpec;
+import android.security.keystore.KeyProperties;
 import android.text.InputType;
 import android.text.TextUtils;
+import android.util.Base64;
+import android.util.Log;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
@@ -38,11 +42,13 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.io.ByteArrayOutputStream;
+import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
+import java.security.KeyStore;
 import java.time.Duration;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
@@ -58,11 +64,19 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicBoolean;
 
+import javax.crypto.Cipher;
+import javax.crypto.KeyGenerator;
+import javax.crypto.SecretKey;
+import javax.crypto.spec.GCMParameterSpec;
+
 /**
  * Pet Manager pour Android : pilote l'intégration Home Assistant « pet_manager »
- * (promenades, besoins géolocalisés avec le GPS du téléphone, poids, repas, eau, soins).
+ * (promenades, distance, besoins géolocalisés avec le GPS du téléphone, poids, repas,
+ * eau, soins récurrents et file d'attente hors ligne).
  */
 public class MainActivity extends Activity {
+
+    private static final String TAG = "PetManager";
 
     // Palette sombre proche de Home Assistant
     private static final int BG = Color.parseColor("#0B0F14");
@@ -76,13 +90,20 @@ public class MainActivity extends Activity {
     private static final int ERROR = Color.parseColor("#EF5350");
     private static final int SUCCESS = Color.parseColor("#4CAF50");
 
-    private static final String DEFAULT_URL = "https://home.django-home.fr";
+    private static final String DEFAULT_URL = "";
+    private static final String KEY_ALIAS = "pet_manager_token_v1";
+    private static final String PREF_TOKEN_LEGACY = "token";
+    private static final String PREF_TOKEN_ENC = "token_enc";
+    private static final String PREF_PET_CACHE = "cached_pet_entities";
+    private static final String PREF_OFFLINE_QUEUE = "offline_queue";
+
     private static final int REQ_LOCATION = 42;
     private static final long REFRESH_MS = 20_000;
     private static final Locale FR = Locale.FRANCE;
 
     private final ExecutorService io = Executors.newSingleThreadExecutor();
     private final Handler ui = new Handler(Looper.getMainLooper());
+    private final Object queueLock = new Object();
 
     private SharedPreferences prefs;
     private LinearLayout content;
@@ -96,10 +117,21 @@ public class MainActivity extends Activity {
 
     static class Pet {
         String id, name, species, breed;
+        String profileEntityId, walkEntityId;
         JSONArray records = new JSONArray();
         boolean hasWalkSensor, walkActive;
         String walkStartedAt;
+        double walkDistanceM;
         JSONArray walkEvents = new JSONArray();
+    }
+
+    static class HttpException extends Exception {
+        final int code;
+
+        HttpException(int code, String message) {
+            super(message);
+            this.code = code;
+        }
     }
 
     // ------------------------------------------------------------------ cycle de vie
@@ -146,7 +178,7 @@ public class MainActivity extends Activity {
     protected void onResume() {
         super.onResume();
         resumed = true;
-        if (!token().isEmpty()) refresh(false);
+        if (!url().isEmpty() && !token().isEmpty()) refresh(false);
         ui.postDelayed(autoRefresh, REFRESH_MS);
         ui.post(ticker);
     }
@@ -168,7 +200,7 @@ public class MainActivity extends Activity {
     private final Runnable autoRefresh = new Runnable() {
         @Override public void run() {
             if (!resumed) return;
-            if (!busy && !token().isEmpty()) refresh(false);
+            if (!busy && !url().isEmpty() && !token().isEmpty()) refresh(false);
             ui.postDelayed(this, REFRESH_MS);
         }
     };
@@ -184,7 +216,65 @@ public class MainActivity extends Activity {
         }
     };
 
-    // ------------------------------------------------------------------ réseau
+    // ------------------------------------------------------------------ sécurité (Keystore AES/GCM)
+
+    private SecretKey getOrCreateSecretKey() throws Exception {
+        KeyStore ks = KeyStore.getInstance("AndroidKeyStore");
+        ks.load(null);
+        if (ks.containsAlias(KEY_ALIAS)) {
+            KeyStore.Entry entry = ks.getEntry(KEY_ALIAS, null);
+            if (entry instanceof KeyStore.SecretKeyEntry) {
+                return ((KeyStore.SecretKeyEntry) entry).getSecretKey();
+            }
+        }
+        KeyGenerator kg = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore");
+        kg.init(new KeyGenParameterSpec.Builder(
+                KEY_ALIAS,
+                KeyProperties.PURPOSE_ENCRYPT | KeyProperties.PURPOSE_DECRYPT)
+                .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+                .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+                .setKeySize(256)
+                .build());
+        return kg.generateKey();
+    }
+
+    private String encryptToken(String plain) throws Exception {
+        Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
+        cipher.init(Cipher.ENCRYPT_MODE, getOrCreateSecretKey());
+        byte[] iv = cipher.getIV();
+        byte[] encrypted = cipher.doFinal(plain.getBytes(StandardCharsets.UTF_8));
+        return Base64.encodeToString(iv, Base64.NO_WRAP)
+                + ":"
+                + Base64.encodeToString(encrypted, Base64.NO_WRAP);
+    }
+
+    private String decryptToken(String encoded) throws Exception {
+        String[] parts = encoded.split(":", 2);
+        if (parts.length != 2) return "";
+        byte[] iv = Base64.decode(parts[0], Base64.NO_WRAP);
+        byte[] cipherBytes = Base64.decode(parts[1], Base64.NO_WRAP);
+        Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
+        cipher.init(Cipher.DECRYPT_MODE, getOrCreateSecretKey(), new GCMParameterSpec(128, iv));
+        return new String(cipher.doFinal(cipherBytes), StandardCharsets.UTF_8);
+    }
+
+    private void saveToken(String plain) {
+        String trimmed = plain == null ? "" : plain.trim();
+        if (trimmed.isEmpty()) {
+            prefs.edit().remove(PREF_TOKEN_ENC).remove(PREF_TOKEN_LEGACY).apply();
+            return;
+        }
+        try {
+            String encrypted = encryptToken(trimmed);
+            prefs.edit()
+                    .putString(PREF_TOKEN_ENC, encrypted)
+                    .remove(PREF_TOKEN_LEGACY)
+                    .apply();
+        } catch (Exception e) {
+            Log.e(TAG, "Keystore encryption failed", e);
+            toast("Erreur de chiffrement du jeton");
+        }
+    }
 
     private String url() {
         String u = prefs.getString("url", DEFAULT_URL).trim();
@@ -192,7 +282,109 @@ public class MainActivity extends Activity {
         return u;
     }
 
-    private String token() { return prefs.getString("token", "").trim(); }
+    private String token() {
+        String encrypted = prefs.getString(PREF_TOKEN_ENC, "");
+        if (!encrypted.isEmpty()) {
+            try {
+                return decryptToken(encrypted).trim();
+            } catch (Exception e) {
+                Log.w(TAG, "Unable to decrypt stored token", e);
+                return "";
+            }
+        }
+        // Migration transparente depuis l'ancien stockage en clair
+        String legacy = prefs.getString(PREF_TOKEN_LEGACY, "").trim();
+        if (!legacy.isEmpty()) {
+            saveToken(legacy);
+            return legacy;
+        }
+        return "";
+    }
+
+    // ------------------------------------------------------------------ file hors ligne
+
+    private JSONArray loadQueue() {
+        synchronized (queueLock) {
+            try {
+                return new JSONArray(prefs.getString(PREF_OFFLINE_QUEUE, "[]"));
+            } catch (Exception e) {
+                return new JSONArray();
+            }
+        }
+    }
+
+    private void saveQueue(JSONArray queue) {
+        synchronized (queueLock) {
+            prefs.edit().putString(PREF_OFFLINE_QUEUE, queue.toString()).apply();
+        }
+    }
+
+    private int queueSize() {
+        return loadQueue().length();
+    }
+
+    private static boolean isQueueableWalkAction(String service) {
+        return "start_walk".equals(service)
+                || "log_potty".equals(service)
+                || "end_walk".equals(service);
+    }
+
+    private int enqueueOfflineAction(String service, JSONObject data, String label) {
+        synchronized (queueLock) {
+            JSONArray q = loadQueue();
+            try {
+                JSONObject item = new JSONObject();
+                item.put("service", service);
+                item.put("data", data);
+                item.put("label", label);
+                item.put("queued_at", ZonedDateTime.now().toString());
+                q.put(item);
+                saveQueue(q);
+            } catch (Exception e) {
+                Log.w(TAG, "Unable to queue offline action", e);
+            }
+            return q.length();
+        }
+    }
+
+    private int flushOfflineQueueLocked() {
+        JSONArray queue = loadQueue();
+        if (queue.length() == 0) return 0;
+        JSONArray remaining = new JSONArray();
+        int sent = 0;
+        boolean networkDown = false;
+        for (int i = 0; i < queue.length(); i++) {
+            JSONObject item = queue.optJSONObject(i);
+            if (item == null) continue;
+            if (networkDown) {
+                remaining.put(item);
+                continue;
+            }
+            String service = item.optString("service", "");
+            JSONObject data = item.optJSONObject("data");
+            if (service.isEmpty() || data == null) continue;
+            try {
+                http("POST", "/api/services/pet_manager/" + service, data);
+                sent++;
+            } catch (IOException ioErr) {
+                networkDown = true;
+                remaining.put(item);
+            } catch (HttpException httpErr) {
+                if (httpErr.code >= 500) {
+                    networkDown = true;
+                    remaining.put(item);
+                } else {
+                    Log.w(TAG, "Dropping rejected queued action " + service + ": " + httpErr.getMessage());
+                }
+            } catch (Exception e) {
+                Log.w(TAG, "Dropping malformed queued action", e);
+            }
+        }
+        saveQueue(remaining);
+        return sent;
+    }
+
+    // ------------------------------------------------------------------ réseau ciblé
 
     private String http(String method, String path, JSONObject body) throws Exception {
         HttpURLConnection c = (HttpURLConnection) new URL(url() + path).openConnection();
@@ -201,26 +393,33 @@ public class MainActivity extends Activity {
         c.setReadTimeout(20_000);
         c.setRequestProperty("Authorization", "Bearer " + token());
         c.setRequestProperty("Content-Type", "application/json");
-        if (body != null) {
-            c.setDoOutput(true);
-            try (OutputStream os = c.getOutputStream()) {
-                os.write(body.toString().getBytes(StandardCharsets.UTF_8));
+        try {
+            if (body != null) {
+                c.setDoOutput(true);
+                try (OutputStream os = c.getOutputStream()) {
+                    os.write(body.toString().getBytes(StandardCharsets.UTF_8));
+                }
             }
+            int code = c.getResponseCode();
+            InputStream in = code >= 400 ? c.getErrorStream() : c.getInputStream();
+            String response = read(in);
+            if (code == 401) {
+                throw new HttpException(401, "Jeton refusé par Home Assistant. Vérifie-le dans les réglages.");
+            }
+            if (code >= 400) {
+                String message = response;
+                try {
+                    message = new JSONObject(response).optString("message", response);
+                } catch (Exception ignored) { }
+                throw new HttpException(code, message.isEmpty() ? "Erreur HTTP " + code : message);
+            }
+            return response;
+        } finally {
+            c.disconnect();
         }
-        int code = c.getResponseCode();
-        InputStream in = code >= 400 ? c.getErrorStream() : c.getInputStream();
-        String response = read(in);
-        c.disconnect();
-        if (code == 401) throw new Exception("Jeton refusé par Home Assistant. Vérifie-le dans les réglages.");
-        if (code >= 400) {
-            String message = response;
-            try { message = new JSONObject(response).optString("message", response); } catch (Exception ignored) { }
-            throw new Exception(message.isEmpty() ? "Erreur HTTP " + code : message);
-        }
-        return response;
     }
 
-    private static String read(InputStream in) throws Exception {
+    private static String read(InputStream in) throws IOException {
         if (in == null) return "";
         ByteArrayOutputStream out = new ByteArrayOutputStream();
         byte[] buf = new byte[8192];
@@ -230,60 +429,185 @@ public class MainActivity extends Activity {
         return out.toString("UTF-8");
     }
 
-    private void refresh(boolean manual) {
-        if (manual) setStatus("Actualisation…", MUTED);
-        io.execute(() -> {
-            try {
-                JSONArray states = new JSONArray(http("GET", "/api/states", null));
-                List<Pet> found = parse(states);
-                ui.post(() -> {
-                    pets.clear();
-                    pets.addAll(found);
-                    if (pets.isEmpty()) {
-                        setStatus("Aucun animal Pet Manager trouvé dans Home Assistant.", WARNING);
-                    } else {
-                        setStatus("À jour · " + ZonedDateTime.now().format(DateTimeFormatter.ofPattern("HH:mm:ss")), MUTED);
-                    }
-                    render(manual);
-                });
-            } catch (Exception e) {
-                ui.post(() -> setStatus("Connexion impossible : " + e.getMessage(), ERROR));
+    private List<Pet> loadCachedPetIndex() {
+        List<Pet> cached = new ArrayList<>();
+        try {
+            JSONArray arr = new JSONArray(prefs.getString(PREF_PET_CACHE, "[]"));
+            for (int i = 0; i < arr.length(); i++) {
+                JSONObject o = arr.optJSONObject(i);
+                if (o == null || o.optString("id").isEmpty()) continue;
+                Pet p = new Pet();
+                p.id = o.optString("id");
+                p.profileEntityId = o.optString("profile_entity_id", "");
+                p.walkEntityId = o.optString("walk_entity_id", "");
+                cached.add(p);
             }
-        });
+        } catch (Exception ignored) { }
+        return cached;
     }
 
-    private static List<Pet> parse(JSONArray states) {
+    private void savePetIndex(List<Pet> found) {
+        JSONArray arr = new JSONArray();
+        for (Pet p : found) {
+            try {
+                JSONObject o = new JSONObject();
+                o.put("id", p.id);
+                o.put("profile_entity_id", p.profileEntityId != null ? p.profileEntityId : "");
+                o.put("walk_entity_id", p.walkEntityId != null ? p.walkEntityId : "");
+                arr.put(o);
+            } catch (Exception ignored) { }
+        }
+        prefs.edit().putString(PREF_PET_CACHE, arr.toString()).apply();
+    }
+
+    private List<Pet> discoverPets() throws Exception {
+        JSONArray states = new JSONArray(http("GET", "/api/states", null));
+        List<Pet> result = parseDiscovery(states);
+        savePetIndex(result);
+        for (Pet p : result) {
+            p.records = fetchEvents(p.id);
+        }
+        return result;
+    }
+
+    private List<Pet> fetchPetsTargeted(List<Pet> index) throws Exception {
         List<Pet> result = new ArrayList<>();
-        // 1. Profils
+        for (Pet ref : index) {
+            if (ref.profileEntityId == null || ref.profileEntityId.isEmpty()) {
+                return discoverPets();
+            }
+            JSONObject profState;
+            try {
+                profState = new JSONObject(http("GET", "/api/states/" + ref.profileEntityId, null));
+            } catch (HttpException he) {
+                if (he.code == 404) return discoverPets();
+                throw he;
+            }
+            Pet p = new Pet();
+            p.id = ref.id;
+            p.profileEntityId = ref.profileEntityId;
+            p.walkEntityId = ref.walkEntityId;
+            applyProfileState(p, profState);
+
+            if (p.walkEntityId != null && !p.walkEntityId.isEmpty()) {
+                try {
+                    JSONObject walkState = new JSONObject(http("GET", "/api/states/" + p.walkEntityId, null));
+                    applyWalkState(p, walkState);
+                } catch (HttpException he) {
+                    if (he.code == 404) return discoverPets();
+                    throw he;
+                }
+            }
+            p.records = fetchEvents(p.id);
+            result.add(p);
+        }
+        Collections.sort(result, (x, y) -> x.name.compareToIgnoreCase(y.name));
+        return result;
+    }
+
+    private JSONArray fetchEvents(String petId) throws Exception {
+        JSONObject req = new JSONObject()
+                .put("pet_id", petId)
+                .put("limit", 100);
+        String raw = http("POST", "/api/services/pet_manager/get_events?return_response", req);
+        JSONObject json = new JSONObject(raw);
+        JSONObject resp = json.optJSONObject("service_response");
+        if (resp != null && resp.optJSONArray("events") != null) {
+            return resp.optJSONArray("events");
+        }
+        JSONArray direct = json.optJSONArray("events");
+        return direct != null ? direct : new JSONArray();
+    }
+
+    private static void applyProfileState(Pet p, JSONObject stateObj) {
+        JSONObject a = stateObj.optJSONObject("attributes");
+        p.name = stateObj.optString("state", p.id);
+        if (p.name.isEmpty() || "unknown".equals(p.name)) p.name = p.id;
+        if (a != null) {
+            p.species = a.optString("species", "");
+            p.breed = a.isNull("breed") ? "" : a.optString("breed", "");
+        } else {
+            p.species = "";
+            p.breed = "";
+        }
+    }
+
+    private static void applyWalkState(Pet p, JSONObject stateObj) {
+        JSONObject a = stateObj.optJSONObject("attributes");
+        if (a == null) return;
+        p.hasWalkSensor = true;
+        String st = stateObj.optString("state", "");
+        p.walkActive = a.has("walk_active")
+                ? a.optBoolean("walk_active")
+                : ("active".equals(st) || "En cours".equals(st));
+        p.walkStartedAt = a.isNull("started_at") ? null : a.optString("started_at", null);
+        p.walkDistanceM = a.optDouble("distance_m", 0);
+        JSONArray ev = a.optJSONArray("events");
+        p.walkEvents = ev != null ? ev : new JSONArray();
+    }
+
+    private static List<Pet> parseDiscovery(JSONArray states) {
+        List<Pet> result = new ArrayList<>();
         for (int i = 0; i < states.length(); i++) {
-            JSONObject a = states.optJSONObject(i).optJSONObject("attributes");
+            JSONObject obj = states.optJSONObject(i);
+            if (obj == null) continue;
+            JSONObject a = obj.optJSONObject("attributes");
             if (a == null || !a.has("pet_id") || !a.has("species")) continue;
             Pet p = new Pet();
             p.id = a.optString("pet_id");
-            p.name = states.optJSONObject(i).optString("state", p.id);
-            if (p.name.isEmpty() || "unknown".equals(p.name)) p.name = p.id;
-            p.species = a.optString("species", "");
-            p.breed = a.isNull("breed") ? "" : a.optString("breed", "");
+            p.profileEntityId = obj.optString("entity_id", "");
+            applyProfileState(p, obj);
             result.add(p);
         }
-        // 2. Journal et promenade
         for (int i = 0; i < states.length(); i++) {
-            JSONObject a = states.optJSONObject(i).optJSONObject("attributes");
+            JSONObject obj = states.optJSONObject(i);
+            if (obj == null) continue;
+            JSONObject a = obj.optJSONObject("attributes");
             if (a == null || !a.has("pet_id")) continue;
+            String pid = a.optString("pet_id");
             for (Pet p : result) {
-                if (!p.id.equals(a.optString("pet_id"))) continue;
-                if (a.optJSONArray("records") != null) p.records = a.optJSONArray("records");
+                if (!p.id.equals(pid)) continue;
                 if (a.has("walk_active")) {
-                    p.hasWalkSensor = true;
-                    p.walkActive = a.optBoolean("walk_active");
-                    p.walkStartedAt = a.isNull("started_at") ? null : a.optString("started_at", null);
-                    JSONArray ev = a.optJSONArray("events");
-                    p.walkEvents = ev != null ? ev : new JSONArray();
+                    p.walkEntityId = obj.optString("entity_id", "");
+                    applyWalkState(p, obj);
                 }
             }
         }
         Collections.sort(result, (x, y) -> x.name.compareToIgnoreCase(y.name));
         return result;
+    }
+
+    private void refresh(boolean manual) {
+        if (url().isEmpty() || token().isEmpty()) return;
+        if (manual) setStatus("Actualisation…", MUTED);
+        io.execute(() -> {
+            int flushed = flushOfflineQueueLocked();
+            try {
+                List<Pet> cached = loadCachedPetIndex();
+                List<Pet> found = (manual || cached.isEmpty())
+                        ? discoverPets()
+                        : fetchPetsTargeted(cached);
+                ui.post(() -> {
+                    pets.clear();
+                    pets.addAll(found);
+                    if (flushed > 0) {
+                        toast(flushed + " action(s) hors ligne synchronisée(s)");
+                    }
+                    if (pets.isEmpty()) {
+                        setStatus("Aucun animal Pet Manager trouvé dans Home Assistant.", WARNING);
+                    } else {
+                        String qSuffix = queueSize() > 0 ? " · ⏳ " + queueSize() + " en attente" : "";
+                        setStatus("À jour · " + ZonedDateTime.now().format(DateTimeFormatter.ofPattern("HH:mm:ss")) + qSuffix, MUTED);
+                    }
+                    render(manual || flushed > 0);
+                });
+            } catch (Exception e) {
+                ui.post(() -> {
+                    setStatus("Connexion impossible : " + e.getMessage(), ERROR);
+                    render(true);
+                });
+            }
+        });
     }
 
     private void callService(String service, JSONObject data, String success) {
@@ -300,6 +624,23 @@ public class MainActivity extends Activity {
                     toast(success);
                     refresh(false);
                 });
+            } catch (IOException networkErr) {
+                if (isQueueableWalkAction(service)) {
+                    int total = enqueueOfflineAction(service, data, success);
+                    ui.post(() -> {
+                        busy = false;
+                        setStatus("Hors ligne · " + total + " action(s) en file d'attente", WARNING);
+                        toast("Hors ligne : action mise en file d'attente (" + total + ")");
+                        render(true);
+                    });
+                } else {
+                    ui.post(() -> {
+                        busy = false;
+                        setStatus("Réseau indisponible : " + networkErr.getMessage(), ERROR);
+                        toast("Réseau indisponible");
+                        render(true);
+                    });
+                }
             } catch (Exception e) {
                 ui.post(() -> {
                     busy = false;
@@ -322,8 +663,10 @@ public class MainActivity extends Activity {
 
     private String signature() {
         StringBuilder sb = new StringBuilder(prefs.getString("pet", ""));
+        sb.append('#').append(queueSize());
         for (Pet p : pets) {
             sb.append('|').append(p.id).append(p.name).append(p.walkActive).append(p.walkStartedAt)
+              .append(Math.round(p.walkDistanceM))
               .append(p.walkEvents.length()).append(p.records.toString().hashCode());
         }
         sb.append(LocalDate.now());
@@ -336,6 +679,23 @@ public class MainActivity extends Activity {
         lastSignature = sig;
         content.removeAllViews();
         walkTimer = null;
+
+        int pendingOffline = queueSize();
+        if (pendingOffline > 0) {
+            LinearLayout banner = card();
+            banner.setBackground(round(CARD_2, 14));
+            LinearLayout row = horizontal();
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            row.addView(
+                    text("⏳ " + pendingOffline + " action(s) en attente de réseau", 13, WARNING, true),
+                    new LinearLayout.LayoutParams(0, -2, 1));
+            Button retry = smallActionButton("↻ Envoyer", v -> refresh(false));
+            row.addView(retry);
+            banner.addView(row);
+            content.addView(banner);
+            space(10);
+        }
+
         Pet p = current();
         if (p == null) return;
 
@@ -416,7 +776,7 @@ public class MainActivity extends Activity {
         space(walk, 8);
 
         if (!p.hasWalkSensor) {
-            walk.addView(text("Mets à jour l'intégration Pet Manager (0.5.3 ou plus) pour piloter les promenades depuis l'appli.", 13, WARNING, false));
+            walk.addView(text("Mets à jour l'intégration Pet Manager (0.8.0 ou plus) pour piloter les promenades depuis l'appli.", 13, WARNING, false));
         } else if (p.walkActive) {
             int pee = 0, poop = 0, gps = 0;
             for (int i = 0; i < p.walkEvents.length(); i++) {
@@ -429,7 +789,11 @@ public class MainActivity extends Activity {
             walkTimer = text(formatElapsed(p.walkStartedAt), 40, TEXT, true);
             walkTimer.setGravity(Gravity.CENTER);
             walk.addView(walkTimer, matchWrap());
-            TextView info = text("Départ " + time(p.walkStartedAt) + "   ·   💦 " + pee + "   ·   💩 " + poop + (gps > 0 ? "   ·   📍 " + gps : ""), 14, MUTED, false);
+            String distStr = p.walkDistanceM > 0 ? "   ·   📏 " + formatDistance(p.walkDistanceM) : "";
+            TextView info = text(
+                    "Départ " + time(p.walkStartedAt) + distStr + "   ·   💦 " + pee + "   ·   💩 " + poop
+                            + (gps > 0 ? "   ·   📍 " + gps : ""),
+                    14, MUTED, false);
             info.setGravity(Gravity.CENTER);
             walk.addView(info, matchWrap());
             space(walk, 12);
@@ -473,7 +837,7 @@ public class MainActivity extends Activity {
         content.addView(actions);
         space(14);
 
-        // Soins
+        // Soins (avec bouton « ✓ Fait » et badge récurrence)
         content.addView(sectionTitle("🩺 Santé et rappels"));
         LinearLayout careCard = card();
         if (care.isEmpty()) {
@@ -483,10 +847,29 @@ public class MainActivity extends Activity {
                 JSONObject r = care.get(i);
                 LocalDate due = parseDay(r.optString("due_date"));
                 boolean late = due != null && due.isBefore(today);
+                int repeatDays = r.optInt("repeat_days", 0);
                 LinearLayout row = horizontal();
+                row.setGravity(Gravity.CENTER_VERTICAL);
                 row.setPadding(0, dp(6), 0, dp(6));
-                row.addView(text((late ? "⚠ " : "") + r.optString("title", "Soin"), 14, late ? ERROR : TEXT, late), new LinearLayout.LayoutParams(0, -2, 1));
-                row.addView(text(due == null ? r.optString("due_date") : due.format(DateTimeFormatter.ofPattern("d MMM yyyy", FR)), 14, late ? ERROR : MUTED, true));
+
+                LinearLayout infoCol = vertical();
+                String careTitle = (late ? "⚠ " : "") + r.optString("title", "Soin")
+                        + (repeatDays > 0 ? "  🔁 " + repeatDays + " j" : "");
+                infoCol.addView(text(careTitle, 14, late ? ERROR : TEXT, late));
+                infoCol.addView(text(
+                        due == null ? r.optString("due_date") : due.format(DateTimeFormatter.ofPattern("d MMM yyyy", FR)),
+                        12, late ? ERROR : MUTED, false));
+                row.addView(infoCol, new LinearLayout.LayoutParams(0, -2, 1));
+
+                final String eventId = r.optString("id");
+                Button doneBtn = smallActionButton("✓ Fait", v -> {
+                    try {
+                        callService("complete_care", new JSONObject().put("event_id", eventId), "Soin marqué comme fait");
+                    } catch (Exception e) {
+                        toast(e.getMessage());
+                    }
+                });
+                row.addView(doneBtn);
                 careCard.addView(row);
             }
         }
@@ -558,6 +941,8 @@ public class MainActivity extends Activity {
         String type = r.optString("type");
         if ("walk".equals(type)) {
             StringBuilder sb = new StringBuilder(duration(r.optLong("duration_seconds")));
+            double distM = r.optDouble("distance_m", 0);
+            if (distM > 0) sb.append(" · 📏 ").append(formatDistance(distM));
             if (r.optInt("pee_count") > 0) sb.append(" · 💦 ").append(r.optInt("pee_count"));
             if (r.optInt("poop_count") > 0) sb.append(" · 💩 ").append(r.optInt("poop_count"));
             return sb.toString();
@@ -636,10 +1021,13 @@ public class MainActivity extends Activity {
                 date.setText("Échéance : " + LocalDate.of(y, m + 1, d).format(DateTimeFormatter.ofPattern("d MMMM yyyy", FR)));
             }, c.get(Calendar.YEAR), c.get(Calendar.MONTH), c.get(Calendar.DAY_OF_MONTH)).show();
         });
+        EditText repeatField = input("Répéter tous les (jours, ex. 90)");
+        repeatField.setInputType(InputType.TYPE_CLASS_NUMBER);
         EditText details = input("Détails (facultatif)");
         box.addView(category);
         box.addView(title);
         box.addView(date);
+        box.addView(repeatField);
         box.addView(details);
         AlertDialog dialog = new AlertDialog.Builder(this)
                 .setTitle("Nouveau soin")
@@ -650,12 +1038,28 @@ public class MainActivity extends Activity {
         dialog.setOnShowListener(d -> dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
             String t = title.getText().toString().trim();
             if (t.isEmpty()) { title.setError("Obligatoire"); return; }
+            String repeatStr = repeatField.getText().toString().trim();
+            Integer repeatDays = null;
+            if (!repeatStr.isEmpty()) {
+                try {
+                    int val = Integer.parseInt(repeatStr);
+                    if (val < 1 || val > 3650) {
+                        repeatField.setError("Entre 1 et 3650 jours");
+                        return;
+                    }
+                    repeatDays = val;
+                } catch (Exception e) {
+                    repeatField.setError("Nombre entier invalide");
+                    return;
+                }
+            }
             try {
                 JSONObject data = new JSONObject()
                         .put("category", keys[category.getSelectedItemPosition()])
                         .put("title", t)
                         .put("description", details.getText().toString().trim());
                 if (due[0] != null) data.put("due_date", due[0]);
+                if (repeatDays != null) data.put("repeat_days", repeatDays.intValue());
                 callService("add_health_event", data, "Soin enregistré");
                 dialog.dismiss();
             } catch (Exception e) { toast(e.getMessage()); }
@@ -667,11 +1071,11 @@ public class MainActivity extends Activity {
         LinearLayout box = vertical();
         box.setPadding(dp(20), dp(8), dp(20), 0);
         TextView help = new TextView(this);
-        help.setText("Adresse de ton Home Assistant et jeton d'accès longue durée.\n\n"
+        help.setText("Adresse HTTPS de ton Home Assistant et jeton d'accès longue durée.\n\n"
                 + "Pour créer le jeton : Home Assistant → ton profil (en bas à gauche) → onglet Sécurité → "
                 + "Jetons d'accès longue durée → Créer un jeton, puis copie-le ici.");
         help.setTextSize(13);
-        EditText urlField = input("https://…");
+        EditText urlField = input("https://home.example.com");
         urlField.setInputType(InputType.TYPE_TEXT_VARIATION_URI);
         urlField.setText(prefs.getString("url", DEFAULT_URL));
         EditText tokenField = input("Jeton d'accès longue durée");
@@ -690,9 +1094,10 @@ public class MainActivity extends Activity {
         dialog.setOnShowListener(d -> dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
             String u = urlField.getText().toString().trim();
             String t = tokenField.getText().toString().trim();
-            if (!u.startsWith("http://") && !u.startsWith("https://")) { urlField.setError("Doit commencer par https://"); return; }
+            if (!u.startsWith("https://")) { urlField.setError("Doit commencer par https://"); return; }
             if (t.isEmpty()) { tokenField.setError("Obligatoire"); return; }
-            prefs.edit().putString("url", u).putString("token", t).apply();
+            prefs.edit().putString("url", u).remove(PREF_PET_CACHE).apply();
+            saveToken(t);
             dialog.dismiss();
             lastSignature = "";
             refresh(true);
@@ -818,6 +1223,13 @@ public class MainActivity extends Activity {
         long s = Math.max(0, Duration.between(t.toInstant(), java.time.Instant.now()).getSeconds());
         return s >= 3600 ? String.format(Locale.ROOT, "%d:%02d:%02d", s / 3600, (s % 3600) / 60, s % 60)
                 : String.format(Locale.ROOT, "%02d:%02d", s / 60, s % 60);
+    }
+
+    private static String formatDistance(double meters) {
+        if (meters >= 1000.0) {
+            return String.format(FR, "%.2f km", meters / 1000.0);
+        }
+        return Math.round(meters) + " m";
     }
 
     private static String duration(long seconds) {
@@ -947,6 +1359,24 @@ public class MainActivity extends Activity {
         b.setBackground(round(primary ? PRIMARY : CARD_2, 14));
         b.setMinHeight(dp(58));
         b.setStateListAnimator(null);
+        return b;
+    }
+
+    private Button smallActionButton(String label, View.OnClickListener click) {
+        Button b = new Button(this);
+        b.setText(label);
+        b.setAllCaps(false);
+        b.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        b.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+        b.setTextColor(TEXT);
+        b.setBackground(round(CARD_2, 10));
+        b.setPadding(dp(10), dp(4), dp(10), dp(4));
+        b.setMinHeight(dp(34));
+        b.setMinimumHeight(dp(34));
+        b.setMinWidth(0);
+        b.setMinimumWidth(0);
+        b.setStateListAnimator(null);
+        b.setOnClickListener(click);
         return b;
     }
 

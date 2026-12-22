@@ -71,6 +71,7 @@ jobs:
       - name: Validate JSON
         run: |
           python -m json.tool custom_components/pet_manager/manifest.json > /dev/null
+          python -m json.tool custom_components/pet_manager/icons.json > /dev/null
           python -m json.tool custom_components/pet_manager/translations/fr.json > /dev/null
           python -m json.tool custom_components/pet_manager/translations/en.json > /dev/null
           python -m json.tool custom_components/pet_manager/strings.json > /dev/null
@@ -81,7 +82,8 @@ jobs:
           import yaml
           for path in [
               "custom_components/pet_manager/services.yaml",
-              "dashboard-promenades-django.yaml",
+              "examples/dashboard-walks.yaml",
+              "examples/carte-resume-jour.yaml",
               ".github/workflows/validate.yml",
           ]:
               with open(path, encoding="utf-8") as stream:
