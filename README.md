@@ -63,6 +63,8 @@ Les **options** de chaque profil (bouton **Configurer**) permettent d'associer (
 
 ## 🎨 Carte Lovelace v2
 
+<p align="center"><img src="docs/carte.png" alt="Carte Pet Manager, thèmes clair et sombre" width="720"></p>
+
 La carte est enregistrée automatiquement via `/pet_manager/pet-manager-card.js?v=<version>` :
 
 ```yaml
@@ -95,6 +97,8 @@ Pour chaque animal (exemple avec `my_pet`) :
 | `sensor` | `health_event_latest` | Nombre de soins enregistrés |
 | `sensor` | `walk_status` | Statut de promenade (`ENUM` traduit : `active` / `idle`) |
 | `sensor` | `walks_today` | Nombre de promenades aujourd'hui (remise à zéro à minuit) |
+| `sensor` | `walk_time_today` | Temps de promenade du jour, promenade en cours comprise (`min`) |
+| `sensor` | `last_meal` | Horodatage du dernier repas (`TIMESTAMP`), quantité en attribut |
 | `sensor` | `last_pee` / `last_poop` | Horodatage du dernier pipi / caca (`TIMESTAMP`) |
 | `sensor` | `walks_7d` | Promenades sur 7 jours glissants et bilan en attributs |
 | `sensor` | `walk_distance_7d` | Distance parcourue sur 7 jours (`km`, `DISTANCE`) |

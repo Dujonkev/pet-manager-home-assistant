@@ -209,6 +209,12 @@
       },
       "s30d_bowl_2": {
         "name": "Feeder · Bowl 2"
+      },
+      "walk_time_today": {
+        "name": "Walk time today"
+      },
+      "last_meal": {
+        "name": "Last meal"
       }
     }
   },

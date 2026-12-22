@@ -209,6 +209,12 @@
       },
       "s30d_bowl_2": {
         "name": "Distributeur · Bol 2"
+      },
+      "walk_time_today": {
+        "name": "Temps de promenade aujourd'hui"
+      },
+      "last_meal": {
+        "name": "Dernier repas"
       }
     }
   },
