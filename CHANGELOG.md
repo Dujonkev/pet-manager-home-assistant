@@ -9,6 +9,7 @@
 - **Filtre anti-sauts GPS** : rejette les sauts irréalistes (> 50 km/h ou > 500 m en moins de 10 s) pendant les promenades.
 - **Normalisation UTC** des horodatages naïfs, remise à zéro à minuit pour `walks_today`, sélecteurs vidables dans les options et nettoyage automatique des capteurs liés orphelins.
 - **Application Android 1.1.0** : suppression de l'URL personnelle par défaut et du trafic HTTP en clair, chiffrement du jeton via Android Keystore (AES/GCM), polling ciblé via `get_events` et états d'entités, distance en direct/historique, bouton « ✓ Fait », récurrence `repeat_days` et file d'attente hors ligne.
+- **Application Android 1.2.0** : photo de l'animal dans l'en-tête, à ajouter, changer ou retirer d'un appui (envoyée à Home Assistant, visible aussi sur la carte).
 
 ### Standards Home Assistant 2025/2026 & Nouveautés
 - Migration vers `entry.runtime_data`, `Platform`, unités typées, `PARALLEL_UPDATES = 0`, `icons.json`, `ServiceValidationError` traduites, `async_step_reconfigure`, `repairs.py` et enregistrement automatique de la carte Lovelace.
