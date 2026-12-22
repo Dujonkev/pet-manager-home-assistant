@@ -1,0 +1,130 @@
+title: Pet Manager
+views:
+  - title: Walks
+    path: walks
+    icon: mdi:dog
+    type: masonry
+    cards:
+      - type: markdown
+        content: |
+          # 🐾 Pet Walks
+          Track walks, distance, potty events, and GPS points. Replace `my_pet` with your pet's `pet_id`.
+
+      - type: grid
+        columns: 2
+        square: false
+        cards:
+          - type: tile
+            entity: binary_sensor.my_pet_walk_active
+            name: Walk active
+            icon: mdi:walk
+            color: green
+          - type: tile
+            entity: sensor.my_pet_walks_today
+            name: Walks today
+            icon: mdi:calendar-check
+            color: blue
+
+      - type: conditional
+        conditions:
+          - entity: binary_sensor.my_pet_walk_active
+            state: "off"
+        card:
+          type: button
+          name: Start walk
+          icon: mdi:play-circle
+          icon_height: 48px
+          tap_action:
+            action: perform-action
+            perform_action: pet_manager.start_walk
+            data:
+              pet_id: my_pet
+          hold_action:
+            action: none
+
+      - type: conditional
+        conditions:
+          - entity: binary_sensor.my_pet_walk_active
+            state: "on"
+        card:
+          type: vertical-stack
+          cards:
+            - type: markdown
+              content: |
+                ## 🟢 Walk in progress
+                **Started:** {{ as_timestamp(state_attr('sensor.my_pet_current_walk', 'started_at')) | timestamp_custom('%H:%M', true) if state_attr('sensor.my_pet_current_walk', 'started_at') else '—' }}
+
+                **Duration:** {{ ((as_timestamp(now()) - as_timestamp(state_attr('sensor.my_pet_current_walk', 'started_at'))) / 60) | int(0) if state_attr('sensor.my_pet_current_walk', 'started_at') else 0 }} min
+
+                **Distance:** {{ state_attr('sensor.my_pet_current_walk', 'distance_m') | default(0) | round(0) }} m
+
+                {% set events = state_attr('sensor.my_pet_current_walk', 'events') or [] %}
+                **Potty:** 💧 {{ events | selectattr('type', 'eq', 'pee') | list | count }} pee · 💩 {{ events | selectattr('type', 'eq', 'poop') | list | count }} poop
+            - type: grid
+              columns: 2
+              square: false
+              cards:
+                - type: button
+                  name: Pee
+                  icon: mdi:water
+                  icon_height: 42px
+                  tap_action:
+                    action: perform-action
+                    perform_action: pet_manager.log_potty
+                    data:
+                      pet_id: my_pet
+                      potty_type: pee
+                - type: button
+                  name: Poop
+                  icon: mdi:emoticon-poop
+                  icon_height: 42px
+                  tap_action:
+                    action: perform-action
+                    perform_action: pet_manager.log_potty
+                    data:
+                      pet_id: my_pet
+                      potty_type: poop
+            - type: button
+              name: End and archive walk
+              icon: mdi:stop-circle
+              icon_height: 42px
+              tap_action:
+                action: perform-action
+                perform_action: pet_manager.end_walk
+                confirmation:
+                  text: End and archive this walk?
+                data:
+                  pet_id: my_pet
+              hold_action:
+                action: none
+
+      - type: custom:auto-entities
+        card:
+          type: map
+          title: 📍 Potty GPS Markers
+          hours_to_show: 720
+          default_zoom: 15
+          auto_fit: true
+        filter:
+          include:
+            - domain: device_tracker
+              integration: pet_manager
+              attributes:
+                pet_id: my_pet
+        sort:
+          method: last_changed
+          reverse: true
+        card_param: entities
+
+      - type: markdown
+        title: Recent Walks
+        content: |
+          {% set records = state_attr('sensor.my_pet_events', 'records') or [] %}
+          {% set walks = records | selectattr('type', 'eq', 'walk') | list | reverse | list %}
+          {% if walks %}
+          {% for walk in walks[:10] %}
+          - **{{ as_timestamp(walk.created_at) | timestamp_custom('%Y-%m-%d %H:%M', true) if walk.created_at else 'Unknown date' }}** — {{ (walk.duration_seconds | int(0) / 60) | round(0) | int }} min · 📏 {{ walk.distance_m | default(0) }} m · 💧 {{ walk.pee_count | default(0) }} · 💩 {{ walk.poop_count | default(0) }}
+          {% endfor %}
+          {% else %}
+          No completed walks yet.
+          {% endif %}

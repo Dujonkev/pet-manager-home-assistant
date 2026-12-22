@@ -1,0 +1,171 @@
+{
+  "entity": {
+    "binary_sensor": {
+      "walk_active": {
+        "default": "mdi:walk",
+        "state": {
+          "on": "mdi:walk",
+          "off": "mdi:home-outline"
+        }
+      },
+      "care_overdue": {
+        "default": "mdi:calendar-alert"
+      }
+    },
+    "button": {
+      "start_walk": {
+        "default": "mdi:play-circle"
+      },
+      "end_walk": {
+        "default": "mdi:stop-circle"
+      },
+      "log_pee": {
+        "default": "mdi:water"
+      },
+      "log_poop": {
+        "default": "mdi:emoticon-poop"
+      }
+    },
+    "calendar": {
+      "care_calendar": {
+        "default": "mdi:calendar-heart"
+      }
+    },
+    "device_tracker": {
+      "potty_pee": {
+        "default": "mdi:water"
+      },
+      "potty_poop": {
+        "default": "mdi:emoticon-poop"
+      }
+    },
+    "sensor": {
+      "profile": {
+        "default": "mdi:paw"
+      },
+      "events": {
+        "default": "mdi:clipboard-list"
+      },
+      "weight_latest": {
+        "default": "mdi:scale"
+      },
+      "meal_latest": {
+        "default": "mdi:food"
+      },
+      "water_latest": {
+        "default": "mdi:water"
+      },
+      "health_event_latest": {
+        "default": "mdi:medical-bag"
+      },
+      "walk_status": {
+        "default": "mdi:walk",
+        "state": {
+          "active": "mdi:walk",
+          "idle": "mdi:paw"
+        }
+      },
+      "walks_today": {
+        "default": "mdi:calendar-check"
+      },
+      "food_today": {
+        "default": "mdi:food-drumstick"
+      },
+      "water_today": {
+        "default": "mdi:cup-water"
+      },
+      "age": {
+        "default": "mdi:cake-variant"
+      },
+      "last_pee": {
+        "default": "mdi:water"
+      },
+      "last_poop": {
+        "default": "mdi:emoticon-poop"
+      },
+      "walks_7d": {
+        "default": "mdi:chart-timeline-variant"
+      },
+      "walk_distance_7d": {
+        "default": "mdi:map-marker-distance"
+      },
+      "next_care": {
+        "default": "mdi:calendar-heart"
+      },
+      "tracker_battery": {
+        "default": "mdi:battery"
+      },
+      "tracker_activity": {
+        "default": "mdi:run"
+      },
+      "s30d_food_remaining": {
+        "default": "mdi:food"
+      },
+      "s30d_battery": {
+        "default": "mdi:battery"
+      },
+      "s30d_manual_portions": {
+        "default": "mdi:counter"
+      },
+      "fountain_water_level": {
+        "default": "mdi:water"
+      },
+      "fountain_leak": {
+        "default": "mdi:water-alert"
+      },
+      "s30d_bowl_1": {
+        "default": "mdi:bowl"
+      },
+      "s30d_bowl_2": {
+        "default": "mdi:bowl"
+      }
+    }
+  },
+  "services": {
+    "log_weight": {
+      "service": "mdi:scale"
+    },
+    "log_meal": {
+      "service": "mdi:food"
+    },
+    "log_water": {
+      "service": "mdi:water"
+    },
+    "add_health_event": {
+      "service": "mdi:medical-bag"
+    },
+    "complete_care": {
+      "service": "mdi:check-circle"
+    },
+    "start_walk": {
+      "service": "mdi:play-circle"
+    },
+    "end_walk": {
+      "service": "mdi:stop-circle"
+    },
+    "log_potty": {
+      "service": "mdi:map-marker-plus"
+    },
+    "edit_event": {
+      "service": "mdi:pencil"
+    },
+    "delete_event": {
+      "service": "mdi:delete"
+    },
+    "update_profile": {
+      "service": "mdi:account-edit"
+    },
+    "delete_profile": {
+      "service": "mdi:account-remove"
+    },
+    "get_events": {
+      "service": "mdi:clipboard-list"
+    },
+    "get_walk_track": {
+      "service": "mdi:map-marker-path"
+    },
+    "export_summary": {
+      "service": "mdi:file-document-outline"
+    }
+  }
+}

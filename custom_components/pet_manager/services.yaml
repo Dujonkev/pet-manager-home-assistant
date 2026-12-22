@@ -1,6 +1,4 @@
 log_weight:
-  name: Enregistrer un poids
-  description: Ajoute une mesure de poids au carnet de l'animal.
   fields:
     pet_id:
       required: true
@@ -20,8 +18,6 @@ log_weight:
           multiline: true
 
 log_meal:
-  name: Enregistrer un repas
-  description: Ajoute une quantité de nourriture consommée.
   fields:
     pet_id:
       required: true
@@ -41,8 +37,6 @@ log_meal:
           multiline: true
 
 log_water:
-  name: Enregistrer de l'eau
-  description: Ajoute une quantité d'eau consommée.
   fields:
     pet_id:
       required: true
@@ -62,8 +56,6 @@ log_water:
           multiline: true
 
 add_health_event:
-  name: Ajouter un événement de santé
-  description: Enregistre un soin, vaccin, médicament ou rendez-vous.
   fields:
     pet_id:
       required: true
@@ -73,6 +65,7 @@ add_health_event:
       required: true
       selector:
         select:
+          translation_key: health_category
           options:
             - vaccine
             - medication
@@ -93,20 +86,17 @@ add_health_event:
       selector:
         date:
     repeat_days:
-      description: Soin récurrent - le suivant est planifié automatiquement ce nombre de jours après avoir été marqué comme fait.
       selector:
         number:
           min: 1
           max: 3650
-          unit_of_measurement: jours
+          unit_of_measurement: d
     note:
       selector:
         text:
           multiline: true
 
 complete_care:
-  name: Marquer un soin comme fait
-  description: Marque un soin comme effectué. S'il est récurrent, le prochain est planifié automatiquement.
   fields:
     pet_id:
       required: true
@@ -117,7 +107,6 @@ complete_care:
       selector:
         text:
     done_date:
-      description: Date à laquelle le soin a été fait (aujourd'hui par défaut).
       selector:
         date:
     note:
@@ -126,8 +115,6 @@ complete_care:
           multiline: true
 
 start_walk:
-  name: Démarrer une promenade
-  description: Démarre une sortie pour l'animal.
   fields:
     pet_id:
       required: true
@@ -135,8 +122,6 @@ start_walk:
         text:
 
 end_walk:
-  name: Terminer une promenade
-  description: Termine la sortie et archive sa durée, sa distance et les besoins enregistrés.
   fields:
     pet_id:
       required: true
@@ -148,8 +133,6 @@ end_walk:
           multiline: true
 
 log_potty:
-  name: Enregistrer un besoin
-  description: Enregistre pipi ou caca avec les coordonnées GPS disponibles au moment du clic.
   fields:
     pet_id:
       required: true
@@ -159,45 +142,37 @@ log_potty:
       required: true
       selector:
         select:
+          translation_key: potty_type
           options:
-            - label: Pipi
-              value: pee
-            - label: Caca
-              value: poop
+            - pee
+            - poop
     note:
       selector:
         text:
           multiline: true
     latitude:
-      description: Latitude envoyée par l'appareil. Si absente, la position de l'entité configurée est utilisée.
       selector:
         number:
           min: -90
           max: 90
           step: any
     longitude:
-      description: Longitude envoyée par l'appareil (à fournir avec la latitude).
       selector:
         number:
           min: -180
           max: 180
           step: any
     gps_accuracy:
-      description: Précision de la position en mètres.
       selector:
         number:
           min: 0
           max: 10000
           unit_of_measurement: m
     source:
-      description: Nom de l'appareil qui a fourni la position.
       selector:
         text:
 
-
 edit_event:
-  name: Modifier un événement
-  description: Modifie un événement existant à partir de son identifiant.
   fields:
     pet_id:
       required: true
@@ -221,12 +196,11 @@ edit_event:
       selector:
         date:
     repeat_days:
-      description: Récurrence du soin en jours (0 pour la retirer).
       selector:
         number:
           min: 0
           max: 3650
-          unit_of_measurement: jours
+          unit_of_measurement: d
     note:
       selector:
         text:
@@ -237,8 +211,6 @@ edit_event:
           min: 0
 
 delete_event:
-  name: Supprimer un événement
-  description: Supprime définitivement un événement du carnet de l'animal.
   fields:
     pet_id:
       required: true
@@ -250,8 +222,6 @@ delete_event:
         text:
 
 update_profile:
-  name: Modifier le profil d'un animal
-  description: Met à jour les informations du profil. La photo peut être une URL ou un chemin accessible par Home Assistant.
   fields:
     pet_id:
       required: true
@@ -263,13 +233,11 @@ update_profile:
     species:
       selector:
         select:
+          translation_key: species
           options:
-            - label: Chien
-              value: dog
-            - label: Chat
-              value: cat
-            - label: Autre
-              value: other
+            - dog
+            - cat
+            - other
     breed:
       selector:
         text:
@@ -287,38 +255,51 @@ update_profile:
         text:
 
 get_events:
-  name: Lire le journal
-  description: Renvoie les événements du carnet, du plus récent au plus ancien.
   fields:
     pet_id:
       required: true
       selector:
         text:
     type:
-      description: Seulement ce type d'événement (tous par défaut).
       selector:
         select:
+          translation_key: event_type
           options:
-            - label: Poids
-              value: weight
-            - label: Repas
-              value: meal
-            - label: Eau
-              value: water
-            - label: Soins
-              value: health_event
-            - label: Promenades
-              value: walk
+            - weight
+            - meal
+            - water
+            - health_event
+            - walk
     limit:
-      description: Nombre maximal d'événements renvoyés (50 par défaut).
       selector:
         number:
           min: 1
           max: 1000
 
+get_walk_track:
+  fields:
+    pet_id:
+      required: true
+      selector:
+        text:
+    event_id:
+      selector:
+        text:
+
+export_summary:
+  fields:
+    pet_id:
+      required: true
+      selector:
+        text:
+    days:
+      selector:
+        number:
+          min: 1
+          max: 3650
+          unit_of_measurement: d
+
 delete_profile:
-  name: Supprimer un profil animal
-  description: Supprime le profil, son historique et ses données locales.
   fields:
     pet_id:
       required: true

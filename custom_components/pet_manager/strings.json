@@ -10,12 +10,31 @@
           "breed": "Breed",
           "birth_date": "Date of birth",
           "weight_kg": "Initial weight (kg)",
-          "photo": "Photo (URL or /local/ path)"
+          "photo": "Photo (https:// URL or /local/ path)"
+        }
+      },
+      "reconfigure": {
+        "title": "Reconfigure pet profile",
+        "description": "Update the pet's profile details.",
+        "data": {
+          "name": "Name",
+          "species": "Species",
+          "breed": "Breed",
+          "birth_date": "Date of birth",
+          "weight_kg": "Reference weight (kg)",
+          "photo": "Photo (https:// URL or /local/ path)"
         }
       }
     },
+    "error": {
+      "invalid_photo_jpeg": "Invalid JPEG image.",
+      "photo_too_large": "Compressed photo exceeds the 2 MB limit.",
+      "invalid_photo_path": "Invalid photo destination path.",
+      "invalid_photo_url": "Photo must be a /local/ path or an https:// URL."
+    },
     "abort": {
-      "already_configured": "A pet with this identifier already exists."
+      "already_configured": "A pet with this identifier already exists.",
+      "reconfigure_successful": "Pet profile updated successfully."
     }
   },
   "options": {
@@ -40,7 +59,77 @@
       }
     }
   },
+  "selector": {
+    "species": {
+      "options": {
+        "dog": "Dog",
+        "cat": "Cat",
+        "other": "Other"
+      }
+    },
+    "health_category": {
+      "options": {
+        "vaccine": "Vaccine",
+        "medication": "Medication",
+        "deworming": "Deworming",
+        "antiparasitic": "Antiparasitic",
+        "vet_visit": "Vet visit",
+        "examination": "Examination",
+        "other": "Other"
+      }
+    },
+    "potty_type": {
+      "options": {
+        "pee": "Pee",
+        "poop": "Poop"
+      }
+    },
+    "event_type": {
+      "options": {
+        "weight": "Weight",
+        "meal": "Meal",
+        "water": "Water",
+        "health_event": "Health care",
+        "walk": "Walk"
+      }
+    }
+  },
   "entity": {
+    "binary_sensor": {
+      "walk_active": {
+        "name": "Walk active"
+      },
+      "care_overdue": {
+        "name": "Care overdue"
+      }
+    },
+    "button": {
+      "start_walk": {
+        "name": "Start walk"
+      },
+      "end_walk": {
+        "name": "End walk"
+      },
+      "log_pee": {
+        "name": "Log pee"
+      },
+      "log_poop": {
+        "name": "Log poop"
+      }
+    },
+    "calendar": {
+      "care_calendar": {
+        "name": "Care calendar"
+      }
+    },
+    "device_tracker": {
+      "potty_pee": {
+        "name": "Pee ({timestamp})"
+      },
+      "potty_poop": {
+        "name": "Poop ({timestamp})"
+      }
+    },
     "sensor": {
       "profile": {
         "name": "Profile"
@@ -61,10 +150,23 @@
         "name": "Health events"
       },
       "walk_status": {
-        "name": "Current walk"
+        "name": "Current walk",
+        "state": {
+          "active": "In progress",
+          "idle": "Idle"
+        }
       },
       "walks_today": {
         "name": "Walks today"
+      },
+      "food_today": {
+        "name": "Food today"
+      },
+      "water_today": {
+        "name": "Water today"
+      },
+      "age": {
+        "name": "Age"
       },
       "last_pee": {
         "name": "Last pee"
@@ -107,6 +209,366 @@
       },
       "s30d_bowl_2": {
         "name": "Feeder · Bowl 2"
+      }
+    }
+  },
+  "exceptions": {
+    "unknown_pet": {
+      "message": "Unknown pet identifier: {pet_id}."
+    },
+    "event_not_found": {
+      "message": "Event not found."
+    },
+    "care_not_found": {
+      "message": "Health care event not found."
+    },
+    "care_already_completed": {
+      "message": "This health care event is already marked as completed."
+    },
+    "invalid_date": {
+      "message": "Invalid date format (expected YYYY-MM-DD)."
+    },
+    "invalid_photo_jpeg": {
+      "message": "Invalid JPEG photo data."
+    },
+    "photo_too_large": {
+      "message": "Compressed photo exceeds the 2 MB maximum size."
+    },
+    "invalid_photo_path": {
+      "message": "Invalid photo destination path."
+    },
+    "invalid_photo_url": {
+      "message": "Photo must be a valid JPEG upload, a /local/ path, or an https:// URL."
+    },
+    "walk_already_active": {
+      "message": "A walk is already in progress for this pet."
+    },
+    "no_active_walk": {
+      "message": "No active walk in progress for this pet."
+    },
+    "walk_not_found": {
+      "message": "Walk record not found."
+    }
+  },
+  "issues": {
+    "missing_linked_entity": {
+      "title": "Missing linked entity for {pet_name}",
+      "description": "The linked entity `{entity_id}` configured in {pet_name}'s Pet Manager options no longer exists. Open the Pet Manager integration options to select a valid entity or clear the field."
+    }
+  },
+  "services": {
+    "log_weight": {
+      "name": "Log weight",
+      "description": "Add a weight measurement to the pet's journal.",
+      "fields": {
+        "pet_id": {
+          "name": "Pet ID",
+          "description": "Unique identifier of the pet."
+        },
+        "weight_kg": {
+          "name": "Weight",
+          "description": "Measured weight in kilograms."
+        },
+        "note": {
+          "name": "Note",
+          "description": "Optional note."
+        }
+      }
+    },
+    "log_meal": {
+      "name": "Log meal",
+      "description": "Record a food amount consumed by the pet.",
+      "fields": {
+        "pet_id": {
+          "name": "Pet ID",
+          "description": "Unique identifier of the pet."
+        },
+        "amount_g": {
+          "name": "Amount",
+          "description": "Food amount in grams."
+        },
+        "note": {
+          "name": "Note",
+          "description": "Optional note."
+        }
+      }
+    },
+    "log_water": {
+      "name": "Log water",
+      "description": "Record a water amount consumed by the pet.",
+      "fields": {
+        "pet_id": {
+          "name": "Pet ID",
+          "description": "Unique identifier of the pet."
+        },
+        "amount_ml": {
+          "name": "Amount",
+          "description": "Water volume in milliliters."
+        },
+        "note": {
+          "name": "Note",
+          "description": "Optional note."
+        }
+      }
+    },
+    "add_health_event": {
+      "name": "Add health event",
+      "description": "Schedule or record a vaccine, medication, vet appointment, or care task.",
+      "fields": {
+        "pet_id": {
+          "name": "Pet ID",
+          "description": "Unique identifier of the pet."
+        },
+        "category": {
+          "name": "Category",
+          "description": "Health event category."
+        },
+        "title": {
+          "name": "Title",
+          "description": "Short title for the care event."
+        },
+        "description": {
+          "name": "Description",
+          "description": "Additional details."
+        },
+        "due_date": {
+          "name": "Due date",
+          "description": "Scheduled due date."
+        },
+        "repeat_days": {
+          "name": "Repeat interval (days)",
+          "description": "Automatically schedule the next occurrence this many days after completion."
+        },
+        "note": {
+          "name": "Note",
+          "description": "Optional note."
+        }
+      }
+    },
+    "complete_care": {
+      "name": "Mark care as completed",
+      "description": "Mark a care event as done and schedule the next occurrence if recurring.",
+      "fields": {
+        "pet_id": {
+          "name": "Pet ID",
+          "description": "Unique identifier of the pet."
+        },
+        "event_id": {
+          "name": "Event ID",
+          "description": "Identifier of the care event."
+        },
+        "done_date": {
+          "name": "Completion date",
+          "description": "Date the care was performed (defaults to today)."
+        },
+        "note": {
+          "name": "Note",
+          "description": "Optional completion note."
+        }
+      }
+    },
+    "start_walk": {
+      "name": "Start walk",
+      "description": "Start an active walk for the pet.",
+      "fields": {
+        "pet_id": {
+          "name": "Pet ID",
+          "description": "Unique identifier of the pet."
+        }
+      }
+    },
+    "end_walk": {
+      "name": "End walk",
+      "description": "Finish the active walk and archive its duration, distance, and potty events.",
+      "fields": {
+        "pet_id": {
+          "name": "Pet ID",
+          "description": "Unique identifier of the pet."
+        },
+        "note": {
+          "name": "Note",
+          "description": "Optional note about the walk."
+        }
+      }
+    },
+    "log_potty": {
+      "name": "Log potty",
+      "description": "Record a pee or poop during an active walk with available GPS coordinates.",
+      "fields": {
+        "pet_id": {
+          "name": "Pet ID",
+          "description": "Unique identifier of the pet."
+        },
+        "potty_type": {
+          "name": "Type",
+          "description": "Pee or poop."
+        },
+        "note": {
+          "name": "Note",
+          "description": "Optional note."
+        },
+        "latitude": {
+          "name": "Latitude",
+          "description": "Optional device latitude; falls back to the configured location entity."
+        },
+        "longitude": {
+          "name": "Longitude",
+          "description": "Optional device longitude (must be paired with latitude)."
+        },
+        "gps_accuracy": {
+          "name": "GPS accuracy",
+          "description": "Position accuracy in meters."
+        },
+        "source": {
+          "name": "Source",
+          "description": "Name of the device supplying the coordinates."
+        }
+      }
+    },
+    "edit_event": {
+      "name": "Edit event",
+      "description": "Edit an existing journal event by its identifier.",
+      "fields": {
+        "pet_id": {
+          "name": "Pet ID",
+          "description": "Unique identifier of the pet."
+        },
+        "event_id": {
+          "name": "Event ID",
+          "description": "Identifier of the event to update."
+        },
+        "title": {
+          "name": "Title",
+          "description": "Updated title."
+        },
+        "description": {
+          "name": "Description",
+          "description": "Updated description."
+        },
+        "category": {
+          "name": "Category",
+          "description": "Updated category."
+        },
+        "due_date": {
+          "name": "Due date",
+          "description": "Updated due date (empty string clears the due date)."
+        },
+        "repeat_days": {
+          "name": "Repeat interval (days)",
+          "description": "Recurrence interval in days (0 removes recurrence)."
+        },
+        "note": {
+          "name": "Note",
+          "description": "Updated note."
+        },
+        "value": {
+          "name": "Value",
+          "description": "Updated numeric value."
+        }
+      }
+    },
+    "delete_event": {
+      "name": "Delete event",
+      "description": "Permanently remove an event from the pet's journal.",
+      "fields": {
+        "pet_id": {
+          "name": "Pet ID",
+          "description": "Unique identifier of the pet."
+        },
+        "event_id": {
+          "name": "Event ID",
+          "description": "Identifier of the event to delete."
+        }
+      }
+    },
+    "update_profile": {
+      "name": "Update pet profile",
+      "description": "Update pet profile details. Photo may be a JPEG data URI, /local/ path, or https:// URL.",
+      "fields": {
+        "pet_id": {
+          "name": "Pet ID",
+          "description": "Unique identifier of the pet."
+        },
+        "name": {
+          "name": "Name",
+          "description": "Pet display name."
+        },
+        "species": {
+          "name": "Species",
+          "description": "Pet species."
+        },
+        "breed": {
+          "name": "Breed",
+          "description": "Pet breed."
+        },
+        "birth_date": {
+          "name": "Date of birth",
+          "description": "Pet birth date."
+        },
+        "weight_kg": {
+          "name": "Reference weight",
+          "description": "Profile reference weight in kilograms."
+        },
+        "photo": {
+          "name": "Photo",
+          "description": "JPEG upload data URI, /local/ path, or https:// URL (empty string clears photo)."
+        }
+      }
+    },
+    "get_events": {
+      "name": "Get journal events",
+      "description": "Return journal records from newest to oldest without GPS tracks.",
+      "fields": {
+        "pet_id": {
+          "name": "Pet ID",
+          "description": "Unique identifier of the pet."
+        },
+        "type": {
+          "name": "Event type",
+          "description": "Filter by event type (all types by default)."
+        },
+        "limit": {
+          "name": "Limit",
+          "description": "Maximum number of records returned (50 by default)."
+        }
+      }
+    },
+    "get_walk_track": {
+      "name": "Get walk GPS track",
+      "description": "Return the GPS polyline and geolocated potty points for a specific or latest walk.",
+      "fields": {
+        "pet_id": {
+          "name": "Pet ID",
+          "description": "Unique identifier of the pet."
+        },
+        "event_id": {
+          "name": "Walk ID",
+          "description": "Optional walk event ID (defaults to active walk, then latest walk)."
+        }
+      }
+    },
+    "export_summary": {
+      "name": "Export veterinary summary",
+      "description": "Generate a Markdown veterinary summary with weight trend, care schedule, nutrition, and activity.",
+      "fields": {
+        "pet_id": {
+          "name": "Pet ID",
+          "description": "Unique identifier of the pet."
+        },
+        "days": {
+          "name": "Period (days)",
+          "description": "Number of days to aggregate for averages and trends (30 by default)."
+        }
+      }
+    },
+    "delete_profile": {
+      "name": "Delete pet profile",
+      "description": "Permanently delete the pet profile, journal, and local photo.",
+      "fields": {
+        "pet_id": {
+          "name": "Pet ID",
+          "description": "Unique identifier of the pet."
+        }
       }
     }
   }

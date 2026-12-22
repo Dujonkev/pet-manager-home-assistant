@@ -1,84 +1,70 @@
 # Carte « Pet Manager – Résumé du jour » (cartes natives de Home Assistant uniquement).
 # Tableau de bord → ✏️ Modifier → + Ajouter une carte → Manuel, puis colle ce YAML.
-# Remplace « django » par l'identifiant de ton animal (pet_id, visible dans le nom des entités).
-# Les deux boutons du bas enregistrent un pipi ou un caca (position du traceur choisi dans les options).
+# Remplace « my_pet » par l'identifiant de ton animal (pet_id, visible dans le nom des entités).
+# Les boutons du bas utilisent les entités button créées par Pet Manager.
 type: vertical-stack
 cards:
   - type: heading
-    heading: 🐾 Django aujourd'hui
+    heading: 🐾 Mon animal aujourd'hui
     heading_style: title
   - type: grid
     columns: 2
     square: false
     cards:
       - type: tile
-        entity: sensor.django_promenades_aujourd_hui
+        entity: sensor.my_pet_promenades_aujourd_hui
         name: Promenades
         icon: mdi:walk
       - type: tile
-        entity: sensor.django_promenade_en_cours
-        name: Promenade en cours
+        entity: binary_sensor.my_pet_promenade_active
+        name: Promenade active
       - type: tile
-        entity: sensor.django_dernier_pipi
+        entity: sensor.my_pet_dernier_pipi
         name: Dernier pipi
         color: blue
       - type: tile
-        entity: sensor.django_dernier_caca
+        entity: sensor.my_pet_dernier_caca
         name: Dernier caca
         color: brown
       - type: tile
-        entity: sensor.django_prochain_soin
+        entity: sensor.my_pet_prochain_soin
         name: Prochain soin
         color: red
       - type: tile
-        entity: sensor.django_dernier_poids
+        entity: sensor.my_pet_dernier_poids
         name: Poids
         color: purple
       - type: tile
-        entity: sensor.django_dernier_repas_enregistre
-        name: Dernier repas
+        entity: sensor.my_pet_nourriture_aujourd_hui
+        name: Nourriture aujourd'hui
         color: orange
       - type: tile
-        entity: sensor.django_derniere_eau_enregistree
-        name: Dernière eau
+        entity: sensor.my_pet_eau_aujourd_hui
+        name: Eau aujourd'hui
         color: cyan
   - type: grid
     columns: 2
     square: false
     cards:
       - type: button
+        entity: button.my_pet_enregistrer_un_pipi
         name: Pipi
         icon: mdi:water
         show_state: false
-        tap_action:
-          action: perform-action
-          perform_action: pet_manager.log_potty
-          data:
-            pet_id: django
-            potty_type: pee
-          confirmation:
-            text: Enregistrer un pipi ?
       - type: button
+        entity: button.my_pet_enregistrer_un_caca
         name: Caca
         icon: mdi:emoticon-poop
         show_state: false
-        tap_action:
-          action: perform-action
-          perform_action: pet_manager.log_potty
-          data:
-            pet_id: django
-            potty_type: poop
-          confirmation:
-            text: Enregistrer un caca ?
   - type: history-graph
     title: Promenades (7 derniers jours)
     hours_to_show: 168
     entities:
-      - entity: sensor.django_distance_promenades_7_jours
+      - entity: sensor.my_pet_distance_promenades_7_jours
         name: Distance
   - type: history-graph
     title: Poids (90 jours)
     hours_to_show: 2160
     entities:
-      - entity: sensor.django_dernier_poids
+      - entity: sensor.my_pet_dernier_poids
         name: Poids

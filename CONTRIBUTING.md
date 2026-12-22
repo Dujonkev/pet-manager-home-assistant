@@ -39,7 +39,8 @@ import yaml
 
 paths = [
     "custom_components/pet_manager/services.yaml",
-    "dashboard-promenades-django.yaml",
+    "examples/dashboard-walks.yaml",
+    "examples/carte-resume-jour.yaml",
     ".github/workflows/validate.yml",
 ]
 for path in paths:

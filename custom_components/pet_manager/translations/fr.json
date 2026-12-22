@@ -10,12 +10,31 @@
           "breed": "Race",
           "birth_date": "Date de naissance",
           "weight_kg": "Poids initial (kg)",
-          "photo": "Photo (URL ou chemin /local/)"
+          "photo": "Photo (URL https:// ou chemin /local/)"
+        }
+      },
+      "reconfigure": {
+        "title": "Reconfigurer le profil animal",
+        "description": "Met à jour les informations du profil de l'animal.",
+        "data": {
+          "name": "Nom",
+          "species": "Espèce",
+          "breed": "Race",
+          "birth_date": "Date de naissance",
+          "weight_kg": "Poids de référence (kg)",
+          "photo": "Photo (URL https:// ou chemin /local/)"
         }
       }
     },
+    "error": {
+      "invalid_photo_jpeg": "Image JPEG invalide.",
+      "photo_too_large": "La photo compressée dépasse la limite de 2 Mo.",
+      "invalid_photo_path": "Chemin de destination de photo invalide.",
+      "invalid_photo_url": "La photo doit être un chemin /local/ ou une URL https://."
+    },
     "abort": {
-      "already_configured": "Un animal portant cet identifiant existe déjà."
+      "already_configured": "Un animal portant cet identifiant existe déjà.",
+      "reconfigure_successful": "Le profil de l'animal a été mis à jour."
     }
   },
   "options": {
@@ -40,7 +59,77 @@
       }
     }
   },
+  "selector": {
+    "species": {
+      "options": {
+        "dog": "Chien",
+        "cat": "Chat",
+        "other": "Autre"
+      }
+    },
+    "health_category": {
+      "options": {
+        "vaccine": "Vaccin",
+        "medication": "Médicament",
+        "deworming": "Vermifuge",
+        "antiparasitic": "Antiparasitaire",
+        "vet_visit": "Visite vétérinaire",
+        "examination": "Examen",
+        "other": "Autre"
+      }
+    },
+    "potty_type": {
+      "options": {
+        "pee": "Pipi",
+        "poop": "Caca"
+      }
+    },
+    "event_type": {
+      "options": {
+        "weight": "Poids",
+        "meal": "Repas",
+        "water": "Eau",
+        "health_event": "Soins",
+        "walk": "Promenades"
+      }
+    }
+  },
   "entity": {
+    "binary_sensor": {
+      "walk_active": {
+        "name": "Promenade active"
+      },
+      "care_overdue": {
+        "name": "Soin en retard"
+      }
+    },
+    "button": {
+      "start_walk": {
+        "name": "Démarrer la promenade"
+      },
+      "end_walk": {
+        "name": "Terminer la promenade"
+      },
+      "log_pee": {
+        "name": "Enregistrer un pipi"
+      },
+      "log_poop": {
+        "name": "Enregistrer un caca"
+      }
+    },
+    "calendar": {
+      "care_calendar": {
+        "name": "Calendrier des soins"
+      }
+    },
+    "device_tracker": {
+      "potty_pee": {
+        "name": "Pipi ({timestamp})"
+      },
+      "potty_poop": {
+        "name": "Selles ({timestamp})"
+      }
+    },
     "sensor": {
       "profile": {
         "name": "Profil"
@@ -61,10 +150,23 @@
         "name": "Événements santé"
       },
       "walk_status": {
-        "name": "Promenade en cours"
+        "name": "Promenade en cours",
+        "state": {
+          "active": "En cours",
+          "idle": "À l'arrêt"
+        }
       },
       "walks_today": {
         "name": "Promenades aujourd'hui"
+      },
+      "food_today": {
+        "name": "Nourriture aujourd'hui"
+      },
+      "water_today": {
+        "name": "Eau aujourd'hui"
+      },
+      "age": {
+        "name": "Âge"
       },
       "last_pee": {
         "name": "Dernier pipi"
@@ -107,6 +209,366 @@
       },
       "s30d_bowl_2": {
         "name": "Distributeur · Bol 2"
+      }
+    }
+  },
+  "exceptions": {
+    "unknown_pet": {
+      "message": "Animal inconnu : {pet_id}."
+    },
+    "event_not_found": {
+      "message": "Événement introuvable."
+    },
+    "care_not_found": {
+      "message": "Soin introuvable."
+    },
+    "care_already_completed": {
+      "message": "Ce soin est déjà marqué comme fait."
+    },
+    "invalid_date": {
+      "message": "Format de date invalide (attendu AAAA-MM-JJ)."
+    },
+    "invalid_photo_jpeg": {
+      "message": "Photo JPEG invalide."
+    },
+    "photo_too_large": {
+      "message": "La photo compressée dépasse la taille maximale de 2 Mo."
+    },
+    "invalid_photo_path": {
+      "message": "Chemin de destination de la photo invalide."
+    },
+    "invalid_photo_url": {
+      "message": "La photo doit être un JPEG envoyé, un chemin /local/ ou une URL https://."
+    },
+    "walk_already_active": {
+      "message": "Une promenade est déjà en cours pour cet animal."
+    },
+    "no_active_walk": {
+      "message": "Aucune promenade active pour cet animal."
+    },
+    "walk_not_found": {
+      "message": "Promenade introuvable."
+    }
+  },
+  "issues": {
+    "missing_linked_entity": {
+      "title": "Entité associée introuvable pour {pet_name}",
+      "description": "L'entité associée `{entity_id}` configurée dans les options Pet Manager de {pet_name} n'existe plus. Ouvrez les options de l'intégration Pet Manager pour choisir une entité valide ou vider le champ."
+    }
+  },
+  "services": {
+    "log_weight": {
+      "name": "Enregistrer un poids",
+      "description": "Ajoute une mesure de poids au carnet de l'animal.",
+      "fields": {
+        "pet_id": {
+          "name": "Identifiant de l'animal",
+          "description": "Identifiant unique de l'animal."
+        },
+        "weight_kg": {
+          "name": "Poids",
+          "description": "Poids mesuré en kilogrammes."
+        },
+        "note": {
+          "name": "Note",
+          "description": "Note facultative."
+        }
+      }
+    },
+    "log_meal": {
+      "name": "Enregistrer un repas",
+      "description": "Ajoute une quantité de nourriture consommée.",
+      "fields": {
+        "pet_id": {
+          "name": "Identifiant de l'animal",
+          "description": "Identifiant unique de l'animal."
+        },
+        "amount_g": {
+          "name": "Quantité",
+          "description": "Quantité de nourriture en grammes."
+        },
+        "note": {
+          "name": "Note",
+          "description": "Note facultative."
+        }
+      }
+    },
+    "log_water": {
+      "name": "Enregistrer de l'eau",
+      "description": "Ajoute une quantité d'eau consommée.",
+      "fields": {
+        "pet_id": {
+          "name": "Identifiant de l'animal",
+          "description": "Identifiant unique de l'animal."
+        },
+        "amount_ml": {
+          "name": "Quantité",
+          "description": "Volume d'eau en millilitres."
+        },
+        "note": {
+          "name": "Note",
+          "description": "Note facultative."
+        }
+      }
+    },
+    "add_health_event": {
+      "name": "Ajouter un événement de santé",
+      "description": "Enregistre un soin, vaccin, médicament ou rendez-vous.",
+      "fields": {
+        "pet_id": {
+          "name": "Identifiant de l'animal",
+          "description": "Identifiant unique de l'animal."
+        },
+        "category": {
+          "name": "Catégorie",
+          "description": "Catégorie de l'événement de santé."
+        },
+        "title": {
+          "name": "Intitulé",
+          "description": "Nom court du soin."
+        },
+        "description": {
+          "name": "Description",
+          "description": "Détails complémentaires."
+        },
+        "due_date": {
+          "name": "Échéance",
+          "description": "Date prévue du soin."
+        },
+        "repeat_days": {
+          "name": "Récurrence (jours)",
+          "description": "Planifie automatiquement le prochain soin ce nombre de jours après validation."
+        },
+        "note": {
+          "name": "Note",
+          "description": "Note facultative."
+        }
+      }
+    },
+    "complete_care": {
+      "name": "Marquer un soin comme fait",
+      "description": "Marque un soin comme effectué et planifie le suivant s'il est récurrent.",
+      "fields": {
+        "pet_id": {
+          "name": "Identifiant de l'animal",
+          "description": "Identifiant unique de l'animal."
+        },
+        "event_id": {
+          "name": "Identifiant du soin",
+          "description": "Identifiant de l'événement de soin."
+        },
+        "done_date": {
+          "name": "Date de réalisation",
+          "description": "Date à laquelle le soin a été fait (aujourd'hui par défaut)."
+        },
+        "note": {
+          "name": "Note",
+          "description": "Note facultative."
+        }
+      }
+    },
+    "start_walk": {
+      "name": "Démarrer une promenade",
+      "description": "Démarre une sortie pour l'animal.",
+      "fields": {
+        "pet_id": {
+          "name": "Identifiant de l'animal",
+          "description": "Identifiant unique de l'animal."
+        }
+      }
+    },
+    "end_walk": {
+      "name": "Terminer une promenade",
+      "description": "Termine la sortie et archive sa durée, sa distance et les besoins enregistrés.",
+      "fields": {
+        "pet_id": {
+          "name": "Identifiant de l'animal",
+          "description": "Identifiant unique de l'animal."
+        },
+        "note": {
+          "name": "Note",
+          "description": "Note facultative sur la promenade."
+        }
+      }
+    },
+    "log_potty": {
+      "name": "Enregistrer un besoin",
+      "description": "Enregistre pipi ou caca avec les coordonnées GPS disponibles pendant une promenade active.",
+      "fields": {
+        "pet_id": {
+          "name": "Identifiant de l'animal",
+          "description": "Identifiant unique de l'animal."
+        },
+        "potty_type": {
+          "name": "Type",
+          "description": "Pipi ou caca."
+        },
+        "note": {
+          "name": "Note",
+          "description": "Note facultative."
+        },
+        "latitude": {
+          "name": "Latitude",
+          "description": "Latitude envoyée par l'appareil ; sinon position de l'entité configurée."
+        },
+        "longitude": {
+          "name": "Longitude",
+          "description": "Longitude envoyée par l'appareil (à fournir avec la latitude)."
+        },
+        "gps_accuracy": {
+          "name": "Précision GPS",
+          "description": "Précision de la position en mètres."
+        },
+        "source": {
+          "name": "Source",
+          "description": "Nom de l'appareil qui fournit les coordonnées."
+        }
+      }
+    },
+    "edit_event": {
+      "name": "Modifier un événement",
+      "description": "Modifie un événement existant à partir de son identifiant.",
+      "fields": {
+        "pet_id": {
+          "name": "Identifiant de l'animal",
+          "description": "Identifiant unique de l'animal."
+        },
+        "event_id": {
+          "name": "Identifiant de l'événement",
+          "description": "Identifiant de l'événement à modifier."
+        },
+        "title": {
+          "name": "Intitulé",
+          "description": "Nouvel intitulé."
+        },
+        "description": {
+          "name": "Description",
+          "description": "Nouvelle description."
+        },
+        "category": {
+          "name": "Catégorie",
+          "description": "Nouvelle catégorie."
+        },
+        "due_date": {
+          "name": "Échéance",
+          "description": "Nouvelle échéance (chaîne vide pour la retirer)."
+        },
+        "repeat_days": {
+          "name": "Récurrence (jours)",
+          "description": "Récurrence du soin en jours (0 pour la retirer)."
+        },
+        "note": {
+          "name": "Note",
+          "description": "Nouvelle note."
+        },
+        "value": {
+          "name": "Valeur",
+          "description": "Nouvelle valeur numérique."
+        }
+      }
+    },
+    "delete_event": {
+      "name": "Supprimer un événement",
+      "description": "Supprime définitivement un événement du carnet de l'animal.",
+      "fields": {
+        "pet_id": {
+          "name": "Identifiant de l'animal",
+          "description": "Identifiant unique de l'animal."
+        },
+        "event_id": {
+          "name": "Identifiant de l'événement",
+          "description": "Identifiant de l'événement à supprimer."
+        }
+      }
+    },
+    "update_profile": {
+      "name": "Modifier le profil d'un animal",
+      "description": "Met à jour les informations du profil. La photo peut être un JPEG, un chemin /local/ ou une URL https://.",
+      "fields": {
+        "pet_id": {
+          "name": "Identifiant de l'animal",
+          "description": "Identifiant unique de l'animal."
+        },
+        "name": {
+          "name": "Nom",
+          "description": "Nom affiché de l'animal."
+        },
+        "species": {
+          "name": "Espèce",
+          "description": "Espèce de l'animal."
+        },
+        "breed": {
+          "name": "Race",
+          "description": "Race de l'animal."
+        },
+        "birth_date": {
+          "name": "Date de naissance",
+          "description": "Date de naissance de l'animal."
+        },
+        "weight_kg": {
+          "name": "Poids de référence",
+          "description": "Poids de référence du profil en kilogrammes."
+        },
+        "photo": {
+          "name": "Photo",
+          "description": "Photo JPEG encodée, chemin /local/ ou URL https:// (chaîne vide pour retirer la photo)."
+        }
+      }
+    },
+    "get_events": {
+      "name": "Lire le journal",
+      "description": "Renvoie les événements du carnet, du plus récent au plus ancien, sans tracé GPS.",
+      "fields": {
+        "pet_id": {
+          "name": "Identifiant de l'animal",
+          "description": "Identifiant unique de l'animal."
+        },
+        "type": {
+          "name": "Type d'événement",
+          "description": "Filtrer par type d'événement (tous par défaut)."
+        },
+        "limit": {
+          "name": "Limite",
+          "description": "Nombre maximal d'événements renvoyés (50 par défaut)."
+        }
+      }
+    },
+    "get_walk_track": {
+      "name": "Lire le tracé GPS d'une promenade",
+      "description": "Renvoie le tracé GPS et les points de besoins géolocalisés d'une promenade.",
+      "fields": {
+        "pet_id": {
+          "name": "Identifiant de l'animal",
+          "description": "Identifiant unique de l'animal."
+        },
+        "event_id": {
+          "name": "Identifiant de la promenade",
+          "description": "Identifiant facultatif (par défaut : promenade en cours, sinon dernière promenade)."
+        }
+      }
+    },
+    "export_summary": {
+      "name": "Exporter le résumé vétérinaire",
+      "description": "Génère un résumé vétérinaire en Markdown (tendance de poids, soins, alimentation et promenades).",
+      "fields": {
+        "pet_id": {
+          "name": "Identifiant de l'animal",
+          "description": "Identifiant unique de l'animal."
+        },
+        "days": {
+          "name": "Période (jours)",
+          "description": "Nombre de jours pris en compte pour les moyennes et tendances (30 par défaut)."
+        }
+      }
+    },
+    "delete_profile": {
+      "name": "Supprimer un profil animal",
+      "description": "Supprime définitivement le profil, son historique et sa photo locale.",
+      "fields": {
+        "pet_id": {
+          "name": "Identifiant de l'animal",
+          "description": "Identifiant unique de l'animal."
+        }
       }
     }
   }
