@@ -4,14 +4,20 @@ import android.Manifest;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.app.DatePickerDialog;
+import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
 import android.graphics.Color;
+import android.graphics.Matrix;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.location.Location;
 import android.location.LocationListener;
 import android.location.LocationManager;
+import android.media.ExifInterface;
+import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.CancellationSignal;
@@ -32,6 +38,7 @@ import android.widget.Button;
 import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.HorizontalScrollView;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.Spinner;
@@ -58,8 +65,12 @@ import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Calendar;
 import java.util.Collections;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -98,6 +109,7 @@ public class MainActivity extends Activity {
     private static final String PREF_OFFLINE_QUEUE = "offline_queue";
 
     private static final int REQ_LOCATION = 42;
+    private static final int REQ_PHOTO = 43;
     private static final long REFRESH_MS = 20_000;
     private static final Locale FR = Locale.FRANCE;
 
@@ -114,9 +126,14 @@ public class MainActivity extends Activity {
     private boolean busy = false;
     private boolean resumed = false;
     private Runnable pendingLocationAction;
+    // Photos des animaux : URL -> image déjà chargée (null = échec, on n'insiste pas).
+    private final Map<String, Bitmap> photos = new HashMap<>();
+    private final Set<String> photosLoading = new HashSet<>();
+    private final Map<String, Long> photoVersion = new HashMap<>();
+    private String photoPetId;
 
     static class Pet {
-        String id, name, species, breed;
+        String id, name, species, breed, photo = "";
         String profileEntityId, walkEntityId;
         JSONArray records = new JSONArray();
         boolean hasWalkSensor, walkActive;
@@ -526,9 +543,11 @@ public class MainActivity extends Activity {
         if (a != null) {
             p.species = a.optString("species", "");
             p.breed = a.isNull("breed") ? "" : a.optString("breed", "");
+            p.photo = a.isNull("photo") ? "" : a.optString("photo", "").trim();
         } else {
             p.species = "";
             p.breed = "";
+            p.photo = "";
         }
     }
 
@@ -665,10 +684,11 @@ public class MainActivity extends Activity {
         StringBuilder sb = new StringBuilder(prefs.getString("pet", ""));
         sb.append('#').append(queueSize());
         for (Pet p : pets) {
-            sb.append('|').append(p.id).append(p.name).append(p.walkActive).append(p.walkStartedAt)
+            sb.append('|').append(p.id).append(p.name).append(p.photo).append(p.walkActive).append(p.walkStartedAt)
               .append(Math.round(p.walkDistanceM))
               .append(p.walkEvents.length()).append(p.records.toString().hashCode());
         }
+        sb.append(photoVersion);
         sb.append(LocalDate.now());
         return sb.toString();
     }
@@ -722,9 +742,18 @@ public class MainActivity extends Activity {
 
         // Profil
         LinearLayout hero = card();
-        hero.addView(text(emoji(p.species) + "  " + p.name, 24, TEXT, true));
+        LinearLayout heroRow = horizontal();
+        heroRow.setGravity(Gravity.CENTER_VERTICAL);
+        View avatar = avatar(p, 72);
+        avatar.setOnClickListener(v -> photoMenu(p));
+        heroRow.addView(avatar);
+        LinearLayout heroText = vertical();
+        heroText.setPadding(dp(14), 0, 0, 0);
+        heroText.addView(text(p.name, 24, TEXT, true));
         String sub = speciesLabel(p.species) + (p.breed.isEmpty() ? "" : " · " + p.breed);
-        hero.addView(text(sub, 14, MUTED, false));
+        heroText.addView(text(sub, 14, MUTED, false));
+        heroRow.addView(heroText, new LinearLayout.LayoutParams(0, -2, 1));
+        hero.addView(heroRow);
         content.addView(hero);
         space(10);
 
@@ -1189,6 +1218,206 @@ public class MainActivity extends Activity {
         Runnable action = pendingLocationAction;
         pendingLocationAction = null;
         if (action != null) action.run();
+    }
+
+    // ------------------------------------------------------------------ photo
+
+    /** Adresse complète de la photo (chemin /local/... de Home Assistant, URL ou data:). */
+    private String photoUrl(Pet p) {
+        if (p.photo.isEmpty()) return "";
+        String u = p.photo.startsWith("/") ? url() + p.photo : p.photo;
+        Long v = photoVersion.get(p.id);
+        if (v != null && !u.startsWith("data:")) u += (u.contains("?") ? "&" : "?") + "v=" + v;
+        return u;
+    }
+
+    /** Photo ronde de l'animal, ou son émoji tant qu'elle n'est pas chargée. */
+    private View avatar(Pet p, int size) {
+        String u = photoUrl(p);
+        Bitmap bmp = u.isEmpty() ? null : photos.get(u);
+        View v;
+        if (bmp != null) {
+            ImageView img = new ImageView(this);
+            img.setImageBitmap(bmp);
+            img.setScaleType(ImageView.ScaleType.CENTER_CROP);
+            v = img;
+        } else {
+            TextView t = text(emoji(p.species), size / 2, TEXT, false);
+            t.setGravity(Gravity.CENTER);
+            v = t;
+            if (!u.isEmpty() && !photos.containsKey(u)) loadPhoto(u);
+        }
+        GradientDrawable circle = new GradientDrawable();
+        circle.setShape(GradientDrawable.OVAL);
+        circle.setColor(CARD_2);
+        v.setBackground(circle);
+        v.setClipToOutline(true);
+        v.setLayoutParams(new LinearLayout.LayoutParams(dp(size), dp(size)));
+        v.setContentDescription("Photo de " + p.name);
+        return v;
+    }
+
+    private void loadPhoto(String u) {
+        if (!photosLoading.add(u)) return;
+        io.execute(() -> {
+            Bitmap bmp = null;
+            try {
+                byte[] bytes;
+                if (u.startsWith("data:")) {
+                    bytes = Base64.decode(u.substring(u.indexOf(',') + 1), Base64.DEFAULT);
+                } else {
+                    HttpURLConnection c = (HttpURLConnection) new URL(u).openConnection();
+                    c.setConnectTimeout(10_000);
+                    c.setReadTimeout(20_000);
+                    // Le jeton ne part que vers Home Assistant, jamais vers un autre site.
+                    if (u.startsWith(url() + "/")) c.setRequestProperty("Authorization", "Bearer " + token());
+                    if (c.getResponseCode() >= 400) throw new Exception("HTTP " + c.getResponseCode());
+                    ByteArrayOutputStream out = new ByteArrayOutputStream();
+                    try (InputStream in = c.getInputStream()) {
+                        byte[] buf = new byte[8192];
+                        int n;
+                        while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+                    }
+                    c.disconnect();
+                    bytes = out.toByteArray();
+                }
+                bmp = decodeScaled(bytes, dp(144));
+            } catch (Exception ignored) { }
+            Bitmap result = bmp;
+            ui.post(() -> {
+                photosLoading.remove(u);
+                photos.put(u, result);
+                if (result != null) render(true);
+            });
+        });
+    }
+
+    private static Bitmap decodeScaled(byte[] bytes, int target) {
+        BitmapFactory.Options o = new BitmapFactory.Options();
+        o.inJustDecodeBounds = true;
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.length, o);
+        int sample = 1;
+        while (Math.min(o.outWidth, o.outHeight) / (sample * 2) >= target) sample *= 2;
+        BitmapFactory.Options d = new BitmapFactory.Options();
+        d.inSampleSize = sample;
+        return BitmapFactory.decodeByteArray(bytes, 0, bytes.length, d);
+    }
+
+    private void photoMenu(Pet p) {
+        List<String> labels = new ArrayList<>();
+        labels.add(p.photo.isEmpty() ? "Ajouter une photo" : "Changer la photo");
+        if (!p.photo.isEmpty()) labels.add("Retirer la photo");
+        new AlertDialog.Builder(this)
+                .setTitle("Photo de " + p.name)
+                .setItems(labels.toArray(new String[0]), (d, which) -> {
+                    if (which == 0) pickPhoto(p);
+                    else new AlertDialog.Builder(this)
+                            .setTitle("Retirer la photo de " + p.name + " ?")
+                            .setPositiveButton("Retirer", (d2, w) -> sendPhoto(p.id, ""))
+                            .setNegativeButton("Annuler", null)
+                            .show();
+                })
+                .setNegativeButton("Annuler", null)
+                .show();
+    }
+
+    private void pickPhoto(Pet p) {
+        photoPetId = p.id;
+        Intent i = new Intent(Intent.ACTION_GET_CONTENT);
+        i.setType("image/*");
+        i.addCategory(Intent.CATEGORY_OPENABLE);
+        try {
+            startActivityForResult(Intent.createChooser(i, "Photo de " + p.name), REQ_PHOTO);
+        } catch (Exception e) {
+            toast("Aucune application pour choisir une photo.");
+        }
+    }
+
+    @Override
+    protected void onActivityResult(int code, int result, Intent data) {
+        super.onActivityResult(code, result, data);
+        if (code != REQ_PHOTO || result != RESULT_OK || data == null || data.getData() == null || photoPetId == null) return;
+        Uri uri = data.getData();
+        String petId = photoPetId;
+        setStatus("Préparation de la photo…", MUTED);
+        io.execute(() -> {
+            try {
+                String jpeg = prepareJpeg(uri);
+                ui.post(() -> sendPhoto(petId, jpeg));
+            } catch (Exception e) {
+                ui.post(() -> {
+                    setStatus("Photo illisible : " + e.getMessage(), ERROR);
+                    toast("Photo illisible");
+                });
+            }
+        });
+    }
+
+    /** Photo recadrée à 1024 px maximum, remise droite et compressée en JPEG (moins de 2 Mo). */
+    private String prepareJpeg(Uri uri) throws Exception {
+        byte[] bytes;
+        try (InputStream in = getContentResolver().openInputStream(uri)) {
+            if (in == null) throw new Exception("fichier introuvable");
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            byte[] buf = new byte[8192];
+            int n;
+            while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+            bytes = out.toByteArray();
+        }
+        BitmapFactory.Options o = new BitmapFactory.Options();
+        o.inJustDecodeBounds = true;
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.length, o);
+        if (o.outWidth <= 0) throw new Exception("format non reconnu");
+        int sample = 1;
+        while (Math.max(o.outWidth, o.outHeight) / (sample * 2) >= 1024) sample *= 2;
+        BitmapFactory.Options d = new BitmapFactory.Options();
+        d.inSampleSize = sample;
+        Bitmap bmp = BitmapFactory.decodeByteArray(bytes, 0, bytes.length, d);
+        if (bmp == null) throw new Exception("format non reconnu");
+
+        Matrix m = new Matrix();
+        float scale = Math.min(1f, 1024f / Math.max(bmp.getWidth(), bmp.getHeight()));
+        m.postScale(scale, scale);
+        try (InputStream in = new java.io.ByteArrayInputStream(bytes)) {
+            int orientation = new ExifInterface(in).getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL);
+            if (orientation == ExifInterface.ORIENTATION_ROTATE_90) m.postRotate(90);
+            else if (orientation == ExifInterface.ORIENTATION_ROTATE_180) m.postRotate(180);
+            else if (orientation == ExifInterface.ORIENTATION_ROTATE_270) m.postRotate(270);
+        } catch (Exception ignored) { }
+        Bitmap ready = Bitmap.createBitmap(bmp, 0, 0, bmp.getWidth(), bmp.getHeight(), m, true);
+
+        ByteArrayOutputStream jpeg = new ByteArrayOutputStream();
+        int quality = 85;
+        do {
+            jpeg.reset();
+            ready.compress(Bitmap.CompressFormat.JPEG, quality, jpeg);
+            quality -= 15;
+        } while (jpeg.size() > 1_800_000 && quality >= 40);
+        return "data:image/jpeg;base64," + Base64.encodeToString(jpeg.toByteArray(), Base64.NO_WRAP);
+    }
+
+    private void sendPhoto(String petId, String photo) {
+        busy = true;
+        setStatus("Envoi de la photo…", MUTED);
+        io.execute(() -> {
+            try {
+                http("POST", "/api/services/pet_manager/update_profile",
+                        new JSONObject().put("pet_id", petId).put("photo", photo));
+                ui.post(() -> {
+                    busy = false;
+                    // Même adresse /local/... après le changement : on force le rechargement.
+                    photoVersion.put(petId, System.currentTimeMillis());
+                    toast(photo.isEmpty() ? "Photo retirée" : "Photo enregistrée");
+                    refresh(false);
+                });
+            } catch (Exception e) {
+                ui.post(() -> {
+                    busy = false;
+                    setStatus(e.getMessage(), ERROR);
+                    toast(e.getMessage());
+                });
+            }
+        });
     }
 
     // ------------------------------------------------------------------ formats

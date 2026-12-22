@@ -3,6 +3,7 @@
 Petite application Android (Java, sans dépendance externe) pour piloter Pet Manager depuis le téléphone :
 
 - choix de l'animal ;
+- photo de l'animal en en-tête : appui dessus pour l'ajouter, la changer ou la retirer (envoyée à Home Assistant, donc visible aussi sur la carte) ;
 - promenade : démarrer, **Pipi** / **Caca** avec la position GPS du téléphone, chrono, **distance en direct**, terminer ;
 - **file d'attente hors ligne** pour les actions de promenade et besoins en zone sans réseau (synchronisation automatique au retour du réseau) ;
 - poids, repas, eau et soins (**récurrence `repeat_days`** et bouton **« ✓ Fait »**) ;
