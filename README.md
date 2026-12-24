@@ -9,7 +9,7 @@
 
 <p align="center">
   <a href="https://github.com/Dujonkev/pet-manager-home-assistant/releases/latest"><img src="https://img.shields.io/github/v/release/Dujonkev/pet-manager-home-assistant?label=version" alt="Dernière version"></a>
-  <img src="https://img.shields.io/badge/HACS-Custom-41BDF5.svg" alt="HACS">
+  <img src="https://img.shields.io/badge/Marketplace-ajout%20par%20lien-41BDF5.svg" alt="Marketplace : ajout par lien">
   <img src="https://img.shields.io/badge/Home%20Assistant-2025.1%2B-blue.svg" alt="Home Assistant 2025.1+">
   <a href="https://github.com/Dujonkev/pet-manager-home-assistant/actions/workflows/validate.yml"><img src="https://github.com/Dujonkev/pet-manager-home-assistant/actions/workflows/validate.yml/badge.svg?branch=main" alt="Validation"></a>
   <a href="LICENSE"><img src="https://img.shields.io/github/license/Dujonkev/pet-manager-home-assistant" alt="Licence MIT"></a>
@@ -21,7 +21,7 @@ Pet Manager tient un dossier séparé pour chaque animal (chien, chat ou autre) 
 
 ## 🚀 Démarrage rapide
 
-1. **Installer** via HACS (**Dépôts personnalisés** → `https://github.com/Dujonkev/pet-manager-home-assistant`, catégorie *Intégration*), installez **Pet Manager** puis redémarrez Home Assistant.
+1. **Installer** : **Paramètres → Marketplace → Ajouter grâce à un lien** → collez `https://github.com/Dujonkev/pet-manager-home-assistant` → **Ajouter**, installez **Pet Manager** puis redémarrez Home Assistant.
 
 2. **Ajouter un animal** (recommencez pour chaque animal) :
 
@@ -45,6 +45,7 @@ Pet Manager tient un dossier séparé pour chaque animal (chien, chat ou autre) 
 | 🔘 **Boutons & NFC / Assist** | Boutons natifs (`start_walk`, `end_walk`, `log_pee`, `log_poop`) prêts pour les tags NFC, Assist et les tableaux de bord natifs. |
 | 📊 **Statistiques quotidiennes** | Nourriture du jour (g), eau du jour (ml), promenades du jour (remise à zéro à minuit), dernier pipi/caca, bilan et distance sur 7 jours. |
 | 🔗 **Appareils liés & Réparations** | Traceur GPS, distributeur et fontaine partagés. Des alertes *Réparations* préviennent si une entité associée disparaît. |
+| 📡 **Collier et suivi en direct** | Un seul réglage relie un collier [Tractive Plus](https://github.com/Dujonkev/tractive-plus). Le suivi en direct s'allume au départ de la promenade et s'éteint à la fin. |
 | 📱 **Application Android** | Jeton chiffré via Android Keystore (AES-GCM), HTTPS obligatoire, requêtes ciblées basse conso, distance en direct, soins récurrents et file d'attente hors ligne. |
 
 ## ⚙️ Configuration d'un animal
@@ -143,7 +144,13 @@ Domaine `pet_manager` ; `pet_id` est requis partout.
 
 ![Nouvelle icône et widgets de l'écran d'accueil](docs/appli-widgets.png)
 
-Promenades avec plan, santé, statistiques, journal et saisie rapide, en thème clair ou sombre. Application légère sans dépendance externe (`android/`), compilée en APK sur chaque release. Consultez [android/README.md](android/README.md) pour l'installation et la compilation.
+- **Carte en direct** pendant la promenade : votre position, celle du collier, la distance entre les deux et le trajet, enregistré même écran éteint.
+- **Trois widgets** pour l'écran d'accueil : Mon animal, Prochains soins et Promenade.
+- Santé, statistiques, journal et saisie rapide, en thème clair ou sombre, même hors ligne.
+
+📥 **[Télécharger l'APK de la dernière version](https://github.com/Dujonkev/pet-manager-home-assistant/releases/latest)** (fichier `PetManager-x.y.z.apk` dans les *Assets*).
+
+Application légère sans dépendance externe (`android/`), compilée en APK sur chaque release. Consultez [android/README.md](android/README.md) pour l'installation et la compilation.
 
 ## 🔒 Données et confidentialité
 
