@@ -127,7 +127,8 @@ class PetEventTracker(TrackerEntity):
             self._attr_device_info = pet_device_info(entry_data)
         self._attr_unique_id = _unique_id(pet_id, event)
         is_pee = event.get("type") == "pee"
-        timestamp = str(event.get("created_at", ""))[:16]
+        # À la seconde près : deux pipis dans la même minute gardent un nom distinct.
+        timestamp = str(event.get("created_at", ""))[:19].replace("T", " ")
         self._attr_translation_key = "potty_pee" if is_pee else "potty_poop"
         self._attr_translation_placeholders = {"timestamp": timestamp}
         self._attr_entity_picture = f"/pet_manager/markers/{'pee' if is_pee else 'poop'}.svg"

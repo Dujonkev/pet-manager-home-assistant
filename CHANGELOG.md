@@ -1,5 +1,9 @@
 # Journal des versions
 
+## 0.10.3
+
+- **Correction** : les repères Pipi / Selles affichent l'heure à la seconde. Deux repères de la même minute n'ont plus le même nom.
+
 ## 0.10.2
 
 - **Correction** : le rappel quotidien des soins est arrêté proprement à l'arrêt de Home Assistant.

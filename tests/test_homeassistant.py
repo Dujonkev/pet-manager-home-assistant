@@ -32,7 +32,12 @@ try:
 
     from custom_components.pet_manager import _async_check_pet_care_reminders
     from custom_components.pet_manager.const import CONF_CARE_NOTIFY_SERVICE, DOMAIN
-    from custom_components.pet_manager.device_tracker import MARKER_DAYS, _event_id, _recent
+    from custom_components.pet_manager.device_tracker import (
+        MARKER_DAYS,
+        PetEventTracker,
+        _event_id,
+        _recent,
+    )
     from custom_components.pet_manager.diagnostics import async_get_config_entry_diagnostics
     from custom_components.pet_manager.sensor import PetEventsSensor
 except ModuleNotFoundError as err:
@@ -123,6 +128,17 @@ async def test_gps_events_with_same_timestamp_have_distinct_ids():
     first = {"id": "event-one", "created_at": "2026-12-13T10:00:00+01:00", "type": "pee"}
     second = {"id": "event-two", "created_at": "2026-12-13T10:00:00+01:00", "type": "pee"}
     assert _event_id(first) != _event_id(second)
+
+
+@pytest.mark.asyncio
+async def test_gps_markers_in_same_minute_have_distinct_names():
+    names = [
+        PetEventTracker(
+            "max", {"id": created, "created_at": created, "type": "pee"}
+        )._attr_translation_placeholders["timestamp"]
+        for created in ("2026-12-24T10:55:17.669519+01:00", "2026-12-24T10:55:46.886383+01:00")
+    ]
+    assert names == ["2026-12-24 10:55:17", "2026-12-24 10:55:46"]
 
 
 @pytest.mark.asyncio
