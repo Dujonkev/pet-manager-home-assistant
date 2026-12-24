@@ -7,6 +7,9 @@ import android.app.Notification;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
+import android.appwidget.AppWidgetManager;
+import android.content.ComponentName;
+import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
@@ -143,6 +146,7 @@ public class MainActivity extends Activity {
     private final Map<String, Bitmap> photos = new HashMap<>();
     private final Set<String> photosLoading = new HashSet<>();
     private final Map<String, Long> photoVersion = new HashMap<>();
+    private final Map<String, Bitmap> widgetPhotos = new HashMap<>();
     private String photoPetId;
 
     static class Pet {
@@ -292,7 +296,9 @@ public class MainActivity extends Activity {
         intent.removeExtra("key");
     }
 
-    private String commandKey() {
+    private String commandKey() { return commandKey(prefs); }
+
+    private static String commandKey(SharedPreferences prefs) {
         String key = prefs.getString("command_key", "");
         if (key.isEmpty()) {
             key = UUID.randomUUID().toString();
@@ -301,10 +307,13 @@ public class MainActivity extends Activity {
         return key;
     }
 
-    private Intent commandIntent(String what, String petId) {
-        return new Intent(this, MainActivity.class).setAction("fr.djangohome.petmanager." + what)
+    private Intent commandIntent(String what, String petId) { return commandIntent(this, what, petId); }
+
+    /** Ordre signé par la clé de l'installation : raccourcis, notification et widgets. */
+    static Intent commandIntent(Context c, String what, String petId) {
+        return new Intent(c, MainActivity.class).setAction("fr.djangohome.petmanager." + what)
                 .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP)
-                .putExtra("do", what).putExtra("pet", petId).putExtra("key", commandKey());
+                .putExtra("do", what).putExtra("pet", petId).putExtra("key", commandKey(Widgets.prefs(c)));
     }
 
     private void runPendingCommand() {
@@ -320,7 +329,14 @@ public class MainActivity extends Activity {
         if ("walk".equals(what)) {
             if (p.walkActive) toast("Promenade déjà en cours");
             else startWalk();
+        } else if ("endwalk".equals(what)) {
+            if (p.walkActive) endWalkSheet(p);
+            else toast("Aucune promenade en cours");
         } else if ("pee".equals(what) || "poop".equals(what)) logPotty(what);
+        else if ("meal".equals(what)) numberSheet(p, "Repas", "g", "log_meal", "amount_g", "meal");
+        else if ("water".equals(what)) numberSheet(p, "Eau", "ml", "log_water", "amount_ml", "water");
+        else if ("weight".equals(what)) numberSheet(p, "Poids", "kg", "log_weight", "weight_kg", "weight");
+        else if ("care".equals(what)) selectTab(HEALTH);
     }
 
     /** Raccourcis de l'icône (appui long) : promenade, pipi et caca de l'animal choisi. */
@@ -345,6 +361,7 @@ public class MainActivity extends Activity {
 
     /** Notification pendant une promenade : chrono et boutons Pipi / Caca sans chercher l'appli. */
     private void updateNotification() {
+        updateWidgets();
         NotificationManager nm = getSystemService(NotificationManager.class);
         if (nm == null) return;
         for (int i = 0; i < pets.size(); i++) {
@@ -368,6 +385,31 @@ public class MainActivity extends Activity {
         }
     }
 
+    private void updateWidgets() {
+        if (pets.isEmpty() || io.isShutdown() || !Widgets.present(this)) return;
+        JSONObject snapshot = Widgets.snapshot(pets);
+        for (Pet p : pets) {
+            if (p.photo.isEmpty()) Widgets.deletePhoto(this, p.id);
+            else if (photos.get(photoUrl(p)) != null) keepPhoto(p.id, photos.get(photoUrl(p)));
+        }
+        Context app = getApplicationContext();
+        io.execute(() -> Widgets.save(app, snapshot));
+    }
+
+    /** Une seule écriture par image chargée. */
+    private void keepPhoto(String petId, Bitmap photo) {
+        if (widgetPhotos.put(petId, photo) == photo) return;
+        Context app = getApplicationContext();
+        io.execute(() -> Widgets.savePhoto(app, petId, photo));
+    }
+
+    /** Propose de poser un widget sur l'écran d'accueil, sans passer par le menu du téléphone. */
+    private void pinWidget(int index) {
+        AppWidgetManager m = getSystemService(AppWidgetManager.class);
+        if (m == null || !m.requestPinAppWidget(new ComponentName(this, Widgets.ALL[index]), null, null))
+            toast("Appuie longuement sur l'écran d'accueil, puis choisis Widgets");
+    }
+
     private PendingIntent command(int code, String what, String petId) {
         return PendingIntent.getActivity(this, code, commandIntent(what, petId),
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
@@ -375,7 +417,7 @@ public class MainActivity extends Activity {
 
     // ------------------------------------------------------------------ sécurité (Keystore AES/GCM)
 
-    private SecretKey getOrCreateSecretKey() throws Exception {
+    static SecretKey getOrCreateSecretKey() throws Exception {
         KeyStore ks = KeyStore.getInstance("AndroidKeyStore");
         ks.load(null);
         if (ks.containsAlias(KEY_ALIAS)) {
@@ -395,7 +437,7 @@ public class MainActivity extends Activity {
         return kg.generateKey();
     }
 
-    private String encryptToken(String plain) throws Exception {
+    static String encryptToken(String plain) throws Exception {
         Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
         cipher.init(Cipher.ENCRYPT_MODE, getOrCreateSecretKey());
         byte[] iv = cipher.getIV();
@@ -405,7 +447,7 @@ public class MainActivity extends Activity {
                 + Base64.encodeToString(encrypted, Base64.NO_WRAP);
     }
 
-    private String decryptToken(String encoded) throws Exception {
+    static String decryptToken(String encoded) throws Exception {
         String[] parts = encoded.split(":", 2);
         if (parts.length != 2) return "";
         byte[] iv = Base64.decode(parts[0], Base64.NO_WRAP);
@@ -745,7 +787,7 @@ public class MainActivity extends Activity {
         return resp != null ? resp : json;
     }
 
-    private static void applyProfileState(Pet p, JSONObject stateObj) {
+    static void applyProfileState(Pet p, JSONObject stateObj) {
         JSONObject a = stateObj.optJSONObject("attributes");
         p.name = stateObj.optString("state", p.id);
         if (p.name.isEmpty() || "unknown".equals(p.name)) p.name = p.id;
@@ -761,7 +803,7 @@ public class MainActivity extends Activity {
         }
     }
 
-    private static void applyWalkState(Pet p, JSONObject stateObj) {
+    static void applyWalkState(Pet p, JSONObject stateObj) {
         JSONObject a = stateObj.optJSONObject("attributes");
         if (a == null) return;
         p.hasWalkSensor = true;
@@ -1008,6 +1050,7 @@ public class MainActivity extends Activity {
                 prefs.edit().putString("pet", p.id).apply();
                 render(true);
                 updateShortcuts();
+                updateWidgets();
             });
             chip.setSelected(on);
             LinearLayout.LayoutParams lp = Kit.wrap();
@@ -1792,6 +1835,12 @@ public class MainActivity extends Activity {
             TextView t = k.text("« Avec les rues » télécharge le fond de carte depuis OpenStreetMap, qui voit donc la zone affichée.", 12.5f, k.muted, false);
             t.setPadding(k.dp(4), k.dp(8), 0, 0);
             s.body.addView(t);
+            s.body.addView(k.section("Widgets de l'écran d'accueil", null, null));
+            for (int i = 0; i < Widgets.NAMES.length; i++) {
+                int index = i;
+                if (i > 0) k.space(s.body, 8);
+                s.body.addView(k.button(R.drawable.ic_add, Widgets.NAMES[i], Kit.TONAL, () -> pinWidget(index)), Kit.fill());
+            }
         }
         s.footer(k.button(R.drawable.ic_check, firstRun ? "Se connecter" : "Enregistrer", Kit.PRIMARY, () -> {
             String u = urlField.getText().toString().trim();
@@ -1801,7 +1850,7 @@ public class MainActivity extends Activity {
             boolean moved = !u.equals(prefs.getString("url", DEFAULT_URL));
             SharedPreferences.Editor e = prefs.edit().putString("url", u).putString("theme", themes[theme[0]])
                     .putBoolean("map_tiles", tiles[0] == 0).remove(PREF_PET_CACHE);
-            if (moved) e.remove(PREF_LAST_DATA);
+            if (moved) e.remove(PREF_LAST_DATA).remove("widget_data_enc");
             e.apply();
             saveToken(t);
             s.dialog.dismiss();
@@ -1964,13 +2013,15 @@ public class MainActivity extends Activity {
             ui.post(() -> {
                 photosLoading.remove(u);
                 photos.put(u, result);
-                if (result != null) render(true);
+                if (result == null) return;
+                render(true);
+                updateWidgets();
             });
         });
     }
 
     /** Découpe la photo en rond, centrée. */
-    private static Bitmap circle(Bitmap b) {
+    static Bitmap circle(Bitmap b) {
         if (b == null) return null;
         int size = Math.min(b.getWidth(), b.getHeight());
         Bitmap out = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888);
@@ -1984,7 +2035,7 @@ public class MainActivity extends Activity {
         return out;
     }
 
-    private static Bitmap decodeScaled(byte[] bytes, int target) {
+    static Bitmap decodeScaled(byte[] bytes, int target) {
         BitmapFactory.Options o = new BitmapFactory.Options();
         o.inJustDecodeBounds = true;
         BitmapFactory.decodeByteArray(bytes, 0, bytes.length, o);
@@ -2107,7 +2158,7 @@ public class MainActivity extends Activity {
     // ------------------------------------------------------------------ lecture du journal
 
     /** Lignes du journal, de la plus récente à la plus ancienne. */
-    private static List<JSONObject> records(Pet p) {
+    static List<JSONObject> records(Pet p) {
         List<JSONObject> list = new ArrayList<>();
         for (int i = 0; i < p.records.length(); i++) {
             JSONObject r = p.records.optJSONObject(i);
@@ -2117,7 +2168,7 @@ public class MainActivity extends Activity {
         return list;
     }
 
-    private static List<JSONObject> pendingCare(Pet p) {
+    static List<JSONObject> pendingCare(Pet p) {
         List<JSONObject> care = new ArrayList<>();
         for (JSONObject r : records(p)) {
             if ("health_event".equals(r.optString("type")) && !r.optString("due_date").isEmpty() && !r.optBoolean("completed")) care.add(r);
@@ -2136,12 +2187,12 @@ public class MainActivity extends Activity {
         return null;
     }
 
-    private static String lastWalk(Pet p) {
+    static String lastWalk(Pet p) {
         JSONObject r = lastWalkRecord(p);
         return r == null ? null : r.optString("created_at");
     }
 
-    private static String lastPotty(Pet p, String type) {
+    static String lastPotty(Pet p, String type) {
         String best = null;
         List<JSONArray> lists = new ArrayList<>();
         lists.add(p.walkEvents);
@@ -2179,7 +2230,7 @@ public class MainActivity extends Activity {
 
     // ------------------------------------------------------------------ formats
 
-    private static String kilos(double v) { return String.format(FR, v == Math.rint(v * 10) / 10 ? "%.1f kg" : "%.2f kg", v); }
+    static String kilos(double v) { return String.format(FR, v == Math.rint(v * 10) / 10 ? "%.1f kg" : "%.2f kg", v); }
 
     /** Nombre à remettre dans un champ de saisie. */
     private static String plain(double v) {
@@ -2251,7 +2302,7 @@ public class MainActivity extends Activity {
                 : String.format(Locale.ROOT, "%02d:%02d", s / 60, s % 60);
     }
 
-    private static String formatDistance(double meters) {
+    static String formatDistance(double meters) {
         if (meters >= 1000.0) {
             return String.format(FR, "%.2f km", meters / 1000.0);
         }
@@ -2301,7 +2352,7 @@ public class MainActivity extends Activity {
         }
     }
 
-    private static String emoji(String species) {
+    static String emoji(String species) {
         return "cat".equals(species) ? "🐱" : "dog".equals(species) ? "🐶" : "🐾";
     }
 

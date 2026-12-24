@@ -136,6 +136,8 @@ Domaine `pet_manager` ; `pet_id` est requis partout.
 
 ![Aperçu de l'application Android](docs/appli-android.png)
 
+![Nouvelle icône et widgets de l'écran d'accueil](docs/appli-widgets.png)
+
 Promenades avec plan, santé, statistiques, journal et saisie rapide, en thème clair ou sombre. Application légère sans dépendance externe (`android/`), compilée en APK sur chaque release. Consultez [android/README.md](android/README.md) pour l'installation et la compilation.
 
 ## 🔒 Données et confidentialité
