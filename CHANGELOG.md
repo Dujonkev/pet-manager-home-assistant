@@ -1,5 +1,15 @@
 # Journal des versions
 
+## 0.11.0 — application Android 2.1
+
+- **Trois widgets pour l'écran d'accueil** :
+  - **Mon animal** : dernière sortie, pipi et caca, chrono de la promenade, et boutons pour tout noter. Un appui sur la photo passe à l'animal suivant. Pour un chat qui ne sort pas : repas, eau et poids ;
+  - **Prochains soins** de tous les animaux, retards en rouge, en clair ou en sombre ;
+  - **Promenade** : un seul bouton pour démarrer ou terminer.
+- Les widgets s'actualisent toutes les 15 minutes environ, à chaque action dans l'appli, ou avec leur bouton ↻. Hors ligne, ils gardent les dernières données et leur heure.
+- **Ajout en un appui** : Réglages → « Widgets de l'écran d'accueil ».
+- **Nouvelle icône** : un chien et un chat, compatible avec les icônes à thème d'Android 13 et plus.
+
 ## 0.10.3
 
 - **Correction** : les repères Pipi / Selles affichent l'heure à la seconde. Deux repères de la même minute n'ont plus le même nom.

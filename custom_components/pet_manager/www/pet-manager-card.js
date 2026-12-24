@@ -6,7 +6,7 @@
  * - Interactive local Leaflet 1.9.4 walk map via pet_manager.get_walk_track
  * - Copyable & printable Veterinary Summary via pet_manager.export_summary
  */
-const PM_VERSION = "0.10.3";
+const PM_VERSION = "0.11.0";
 const PAGE_SIZE = 30;
 const LEAFLET_JS_URL = "/pet_manager/vendor/leaflet.js";
 const LEAFLET_CSS_URL = "/pet_manager/vendor/leaflet.css";

@@ -9,10 +9,21 @@ Petite application Android (Java, sans dépendance externe) pour piloter Pet Man
 - **Stats** : promenades, distance, besoins, nourriture et eau sur 7 ou 30 jours ;
 - **Journal** : filtre par type, plan de chaque promenade, modification et suppression ;
 - **notification** pendant la promenade et **raccourcis** (appui long sur l'icône) ;
+- **widgets** pour l'écran d'accueil : animal, prochains soins et promenade ;
 - **hors ligne** : dernières données consultables, actions de promenade gardées et envoyées au retour du réseau (Home Assistant note alors l'heure de l'envoi) ;
 - **sécurité** : HTTPS obligatoire, jeton et copie locale chiffrés avec **Android Keystore (AES/GCM)**.
 
 Elle utilise l'API REST de Home Assistant avec un jeton d'accès longue durée et nécessite Pet Manager **0.9.0 ou plus**.
+
+## Widgets
+
+![Nouvelle icône et widgets de l'écran d'accueil](../docs/appli-widgets.png)
+
+Dans l'appli : **Réglages → Widgets de l'écran d'accueil**, puis choisissez-en un. Ou, sur l'écran d'accueil : appui long → **Widgets**.
+
+Android limite l'actualisation en arrière-plan à une fois toutes les 15 minutes environ, parfois moins si l'économie de batterie est active. Le bouton ↻ force la mise à jour. Les boutons d'action ouvrent l'appli, qui a besoin d'être au premier plan pour lire la position du téléphone.
+
+Les données affichées sont une petite copie chiffrée, sans trajet ni position.
 
 ## Installation
 

@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="widget_pet">Mon animal</string>
+    <string name="widget_pet_desc">Dernière sortie, pipi et caca, avec les boutons pour les noter. Un appui sur la photo passe à l\'animal suivant.</string>
+    <string name="widget_care">Prochains soins</string>
+    <string name="widget_care_desc">Vaccins, vermifuges et rendez-vous à venir ou en retard.</string>
+    <string name="widget_quick">Promenade</string>
+    <string name="widget_quick_desc">Un appui pour démarrer ou terminer la promenade.</string>
+</resources>

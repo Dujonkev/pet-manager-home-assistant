@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:id="@android:id/background" android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical" android:clipToOutline="true" android:background="@drawable/w_card" android:padding="16dp" >
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical" >
+        <ImageView android:layout_width="18dp" android:layout_height="18dp" android:src="@drawable/ic_medical_services" android:tint="@color/w_accent" android:importantForAccessibility="no" />
+        <TextView android:id="@+id/care_title" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="Soins" android:textSize="13.5sp" android:textColor="@color/w_muted" android:fontFamily="sans-serif-medium" android:maxLines="1" android:ellipsize="end" android:layout_marginStart="6dp" />
+    </LinearLayout>
+    <LinearLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:orientation="vertical" android:gravity="top" >
+        <LinearLayout android:id="@+id/r1" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:gravity="start" android:layout_marginTop="7dp" >
+            <TextView android:id="@+id/t1" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Vermifuge" android:textSize="14sp" android:textColor="@color/w_text" android:fontFamily="sans-serif-medium" android:maxLines="1" android:ellipsize="end" />
+            <TextView android:id="@+id/d1" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Rex · demain" android:textSize="12sp" android:textColor="@color/w_muted" android:maxLines="1" android:ellipsize="end" />
+        </LinearLayout>
+        <LinearLayout android:id="@+id/r2" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:gravity="start" android:layout_marginTop="7dp" >
+            <TextView android:id="@+id/t2" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Vaccin" android:textSize="14sp" android:textColor="@color/w_text" android:fontFamily="sans-serif-medium" android:maxLines="1" android:ellipsize="end" />
+            <TextView android:id="@+id/d2" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Mia · dans 6 jours" android:textSize="12sp" android:textColor="@color/w_muted" android:maxLines="1" android:ellipsize="end" />
+        </LinearLayout>
+        <LinearLayout android:id="@+id/r3" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:gravity="start" android:layout_marginTop="7dp" >
+            <TextView android:id="@+id/t3" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Antiparasitaire" android:textSize="14sp" android:textColor="@color/w_text" android:fontFamily="sans-serif-medium" android:maxLines="1" android:ellipsize="end" />
+            <TextView android:id="@+id/d3" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Nala · dans 12 jours" android:textSize="12sp" android:textColor="@color/w_muted" android:maxLines="1" android:ellipsize="end" />
+        </LinearLayout>
+        <TextView android:id="@+id/care_empty" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Tout est à jour" android:textSize="16sp" android:textColor="@color/w_text" android:fontFamily="sans-serif-medium" android:visibility="gone" android:layout_marginTop="8dp" android:maxLines="3" />
+    </LinearLayout>
+</LinearLayout>
