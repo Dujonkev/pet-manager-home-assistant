@@ -14,13 +14,22 @@ import voluptuous as vol
 from homeassistant.components.frontend import add_extra_js_url
 from homeassistant.components.http import StaticPathConfig
 from homeassistant.config_entries import ConfigEntryState
-from homeassistant.const import EVENT_HOMEASSISTANT_STOP
-from homeassistant.core import Event, HomeAssistant, ServiceCall, SupportsResponse, callback
+from homeassistant.const import EVENT_HOMEASSISTANT_STOP, STATE_UNAVAILABLE, STATE_UNKNOWN
+from homeassistant.core import (
+    Event,
+    EventStateChangedData,
+    HomeAssistant,
+    ServiceCall,
+    State,
+    SupportsResponse,
+    callback,
+)
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
-from homeassistant.helpers import config_validation as cv
+from homeassistant.helpers import config_validation as cv, entity_registry as er
 from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.helpers.event import (
     async_track_state_change_event,
+    async_track_time_interval,
     async_track_time_change,
 )
 from homeassistant.helpers.storage import Store
@@ -29,6 +38,9 @@ from homeassistant.util import dt as dt_util
 from .const import (
     CONF_CARE_NOTIFY_SERVICE,
     CONF_TRACKER,
+    CONF_TRACKER_BATTERY,
+    CONF_TRACTIVE_DEVICE,
+    CONF_TRACTIVE_LIVE,
     CONF_WALK_LOCATION,
     DOMAIN,
     PLATFORMS,
@@ -37,6 +49,7 @@ from .const import (
 )
 from .helpers import (
     PhotoValidationError,
+    add_pet_point,
     add_track_point,
     build_veterinary_summary,
     downsample_track,
@@ -50,6 +63,7 @@ from .repairs import (
     async_clear_linked_entity_issues,
     async_schedule_linked_entity_check,
 )
+from .tractive import TRACTIVE_PLUS, async_linked_options, async_tractive_entities
 
 __all__ = [
     "PetManagerConfigEntry",
@@ -67,6 +81,10 @@ _LOGGER = logging.getLogger(__name__)
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 
 TRACK_SAVE_DELAY_S = 10.0
+# While a phone sends its own positions, the collar no longer draws the walk.
+PHONE_PRIORITY = timedelta(minutes=3)
+# Tractive Plus polls every 2 minutes: refresh it more often during a walk.
+COLLAR_REFRESH = timedelta(seconds=30)
 
 SERVICES = (
     "log_weight",
@@ -75,6 +93,7 @@ SERVICES = (
     "add_health_event",
     "complete_care",
     "start_walk",
+    "add_walk_points",
     "log_potty",
     "end_walk",
     "edit_event",
@@ -91,9 +110,9 @@ def _read_manifest_version() -> str:
     manifest_path = Path(__file__).parent / "manifest.json"
     try:
         data = json.loads(manifest_path.read_text(encoding="utf-8"))
-        return str(data.get("version", "0.11.0"))
+        return str(data.get("version", "0.12.0"))
     except (OSError, ValueError):
-        return "0.11.0"
+        return "0.12.0"
 
 
 def _delete_photo_file(www_path: str, pet_id: str) -> None:
@@ -154,48 +173,128 @@ def _schedule_delayed_save_unlocked(
     async_dispatcher_send(hass, f"{SIGNAL_UPDATE}_{pet.entry.data['pet_id']}")
 
 
-def _location_entity(pet: PetRuntimeData) -> str | None:
-    options = pet.entry.options
+def _location_entity(hass: HomeAssistant, pet: PetRuntimeData) -> str | None:
+    options = async_linked_options(hass, pet.entry)
     return options.get(CONF_WALK_LOCATION) or options.get(CONF_TRACKER)
+
+
+def _pet_entity(hass: HomeAssistant, pet: PetRuntimeData) -> str | None:
+    """Collar worn by the pet, as opposed to the phone of the walker."""
+    return async_linked_options(hass, pet.entry).get(CONF_TRACKER)
+
+
+def _coordinates(state: State | None) -> tuple[float, float, float | None] | None:
+    """Return (latitude, longitude, accuracy) of a tracker state."""
+    if state is None:
+        return None
+    lat = state.attributes.get("latitude")
+    lon = state.attributes.get("longitude")
+    if lat is None or lon is None:
+        return None
+    accuracy = state.attributes.get("gps_accuracy")
+    return float(lat), float(lon), float(accuracy) if accuracy is not None else None
+
+
+def _phone_is_tracking(walk: dict[str, Any]) -> bool:
+    last = parse_datetime_utc(walk.get("_phone_at"))
+    return last is not None and dt_util.utcnow() - last < PHONE_PRIORITY
 
 
 def _stop_walk_tracking(pet: PetRuntimeData) -> None:
     if pet.track_unsub is not None:
         pet.track_unsub()
         pet.track_unsub = None
+    if pet.refresh_unsub is not None:
+        pet.refresh_unsub()
+        pet.refresh_unsub = None
 
 
 def _start_walk_tracking(hass: HomeAssistant, pet: PetRuntimeData) -> None:
-    """Track the configured location entity during an active walk."""
+    """Track the configured location and collar entities during an active walk."""
     _stop_walk_tracking(pet)
-    entity_id = _location_entity(pet)
-    if not entity_id or not pet.active_walk:
+    if not pet.active_walk:
+        return
+    walk_entity = _location_entity(hass, pet)
+    pet_entity = _pet_entity(hass, pet)
+    entities = list(dict.fromkeys(e for e in (walk_entity, pet_entity) if e))
+    if not entities:
         return
 
-    def _point_from_state(state: Any) -> bool:
-        if state is None or pet.active_walk is None:
+    def _add(entity_id: str, state: State | None) -> bool:
+        walk = pet.active_walk
+        position = _coordinates(state)
+        if walk is None or position is None:
             return False
-        lat = state.attributes.get("latitude")
-        lon = state.attributes.get("longitude")
-        if lat is None or lon is None:
-            return False
-        accuracy = state.attributes.get("gps_accuracy")
-        return add_track_point(
-            pet.active_walk,
-            float(lat),
-            float(lon),
-            float(accuracy) if accuracy is not None else None,
-            recorded_at=dt_util.utcnow(),
-        )
+        changed = False
+        if entity_id == pet_entity:
+            changed = add_pet_point(walk, *position)
+        if entity_id == walk_entity and not _phone_is_tracking(walk):
+            changed = add_track_point(walk, *position, recorded_at=dt_util.utcnow()) or changed
+        return changed
 
-    _point_from_state(hass.states.get(entity_id))
+    for entity_id in entities:
+        _add(entity_id, hass.states.get(entity_id))
 
-    async def _changed(event: Any) -> None:
+    async def _changed(event: Event[EventStateChangedData]) -> None:
         async with pet.lock:
-            if pet.active_walk and _point_from_state(event.data.get("new_state")):
+            if _add(event.data["entity_id"], event.data["new_state"]):
                 _schedule_delayed_save_unlocked(hass, pet)
 
-    pet.track_unsub = async_track_state_change_event(hass, [entity_id], _changed)
+    pet.track_unsub = async_track_state_change_event(hass, entities, _changed)
+
+    registered = er.async_get(hass).async_get(pet_entity) if pet_entity else None
+    if registered is not None and registered.platform == TRACTIVE_PLUS:
+
+        async def _refresh(_now: datetime) -> None:
+            await hass.services.async_call(
+                "homeassistant", "update_entity", {"entity_id": pet_entity}, blocking=False
+            )
+
+        pet.refresh_unsub = async_track_time_interval(hass, _refresh, COLLAR_REFRESH)
+
+
+async def _async_live_tracking(hass: HomeAssistant, entity_id: str, enabled: bool) -> None:
+    """Switch the live mode of the collar. A Tractive outage must never block a walk."""
+    try:
+        await hass.services.async_call(
+            "switch",
+            "turn_on" if enabled else "turn_off",
+            {"entity_id": entity_id},
+            blocking=True,
+        )
+    except Exception as err:
+        _LOGGER.warning("Live tracking of %s could not be changed: %s", entity_id, err)
+
+
+def _live_switch_to_enable(hass: HomeAssistant, pet: PetRuntimeData) -> str | None:
+    """Return the live switch to turn on for a walk, unless it is already on."""
+    options = pet.entry.options
+    if not options.get(CONF_TRACTIVE_LIVE, True):
+        return None
+    entity_id = async_tractive_entities(hass, options.get(CONF_TRACTIVE_DEVICE)).get("live")
+    state = hass.states.get(entity_id) if entity_id else None
+    if state is None or state.state in ("on", STATE_UNAVAILABLE):
+        return None
+    return entity_id
+
+
+def _pet_position(hass: HomeAssistant, pet: PetRuntimeData) -> dict[str, Any] | None:
+    """Last known position of the collar, for the live map."""
+    options = async_linked_options(hass, pet.entry)
+    state = hass.states.get(options.get(CONF_TRACKER) or "")
+    position = _coordinates(state)
+    if state is None or position is None:
+        return None
+    battery = hass.states.get(options.get(CONF_TRACKER_BATTERY) or "")
+    return {
+        "latitude": position[0],
+        "longitude": position[1],
+        "gps_accuracy": position[2],
+        "updated_at": state.last_updated.isoformat(),
+        "battery": battery.state
+        if battery is not None and battery.state not in (STATE_UNKNOWN, STATE_UNAVAILABLE)
+        else None,
+    }
 
 
 async def async_setup(hass: HomeAssistant, config: dict[str, Any]) -> bool:
@@ -599,7 +698,46 @@ def _register_services(hass: HomeAssistant) -> None:
                 "track": [],
             }
             _start_walk_tracking(hass, pet)
+            live = _live_switch_to_enable(hass, pet)
+            if live:
+                pet.active_walk["_live_switch"] = live
             await _async_save_unlocked(hass, pet)
+        if live:
+            hass.async_create_task(_async_live_tracking(hass, live, True))
+
+    async def add_walk_points(call: ServiceCall) -> None:
+        """Add positions recorded by a phone to the active walk, in the order they were taken."""
+        pet = _get_pet(hass, call.data["pet_id"])
+        async with pet.lock:
+            walk = pet.active_walk
+            if not walk:
+                raise ServiceValidationError(
+                    translation_domain=DOMAIN,
+                    translation_key="no_active_walk",
+                )
+            if "_phone_at" not in walk and len(walk.get("track", [])) < 2:
+                # The collar may still report an old position: the phone knows where the walk starts.
+                walk["track"] = []
+                walk["distance_m"] = 0
+                walk.pop("_last_point_at", None)
+            now = dt_util.utcnow()
+            walk["_phone_at"] = now.isoformat()
+            points = [
+                (min(dt_util.as_utc(p["recorded_at"]) if "recorded_at" in p else now, now), p)
+                for p in call.data["points"]
+            ]
+            for recorded_at, point in sorted(points, key=lambda item: item[0]):
+                last = parse_datetime_utc(walk.get("_last_point_at"))
+                if last is not None and recorded_at < last:
+                    continue  # already covered, for example by a geolocated potty stop
+                add_track_point(
+                    walk,
+                    point["latitude"],
+                    point["longitude"],
+                    point.get("gps_accuracy"),
+                    recorded_at=recorded_at,
+                )
+            _schedule_delayed_save_unlocked(hass, pet)
 
     async def log_potty(call: ServiceCall) -> None:
         pet = _get_pet(hass, call.data["pet_id"])
@@ -610,7 +748,7 @@ def _register_services(hass: HomeAssistant) -> None:
                     translation_key="no_active_walk",
                 )
 
-            options = pet.entry.options
+            options = async_linked_options(hass, pet.entry)
             candidates = [options.get(CONF_WALK_LOCATION), options.get(CONF_TRACKER)]
             location: dict[str, Any] = {}
             if call.data.get("latitude") is not None and call.data.get("longitude") is not None:
@@ -680,12 +818,15 @@ def _register_services(hass: HomeAssistant) -> None:
                     "poop_count": sum(e["type"] == "poop" for e in events),
                     "distance_m": round(walk.get("distance_m", 0)),
                     "track": downsample_track(walk.get("track", [])),
+                    "pet_track": downsample_track(walk.get("pet_track", [])),
                     "events": events,
                     "note": call.data.get("note", ""),
                 }
             )
             pet.active_walk = None
             await _async_save_unlocked(hass, pet)
+        if walk.get("_live_switch"):
+            hass.async_create_task(_async_live_tracking(hass, walk["_live_switch"], False))
 
     async def get_events(call: ServiceCall) -> dict[str, Any]:
         """Return pet journal entries from newest to oldest without GPS tracks."""
@@ -747,6 +888,8 @@ def _register_services(hass: HomeAssistant) -> None:
             "duration_seconds": walk.get("duration_seconds"),
             "distance_m": round(float(walk.get("distance_m") or 0), 1),
             "track": list(walk.get("track", [])),
+            "pet_track": list(walk.get("pet_track", [])),
+            "pet_position": _pet_position(hass, pet) if active else None,
             "potty_events": potty_events,
         }
 
@@ -808,6 +951,27 @@ def _register_services(hass: HomeAssistant) -> None:
             }
         ),
         "start_walk": vol.Schema({vol.Required("pet_id"): cv.string}),
+        "add_walk_points": vol.Schema(
+            {
+                vol.Required("pet_id"): cv.string,
+                vol.Required("points"): vol.All(
+                    cv.ensure_list,
+                    vol.Length(min=1, max=2000),
+                    [
+                        vol.Schema(
+                            {
+                                vol.Required("latitude"): cv.latitude,
+                                vol.Required("longitude"): cv.longitude,
+                                vol.Optional("gps_accuracy"): vol.All(
+                                    vol.Coerce(float), vol.Range(min=0)
+                                ),
+                                vol.Optional("recorded_at"): cv.datetime,
+                            }
+                        )
+                    ],
+                ),
+            }
+        ),
         "log_potty": vol.Schema(
             {
                 vol.Required("pet_id"): cv.string,
@@ -868,6 +1032,7 @@ def _register_services(hass: HomeAssistant) -> None:
         "add_health_event": add_health_event,
         "complete_care": complete_care,
         "start_walk": start_walk,
+        "add_walk_points": add_walk_points,
         "log_potty": log_potty,
         "end_walk": end_walk,
         "edit_event": edit_event,

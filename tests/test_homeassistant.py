@@ -639,3 +639,178 @@ async def test_last_meal_and_walk_time_today(hass):
     await hass.async_block_till_done()
     assert by_key("last_meal").state not in ("unknown", "unavailable")
     assert by_key("last_meal").attributes["amount_g"] == 150
+
+
+def add_collar(hass, official=True, standalone=False):
+    """Register a Tractive collar as both integrations expose it. Returns the device id."""
+    dev_reg, ent_reg = dr.async_get(hass), er.async_get(hass)
+    plus = MockConfigEntry(domain="tractive_plus")
+    plus.add_to_hass(hass)
+    device = dev_reg.async_get_or_create(
+        config_entry_id=plus.entry_id, identifiers={("tractive_plus", "ABC")}, name="Max"
+    )
+
+    def add(entry, dev, domain, unique_id, object_id):
+        return ent_reg.async_get_or_create(
+            domain,
+            entry.domain,
+            unique_id,
+            suggested_object_id=object_id,
+            config_entry=entry,
+            device_id=dev.id,
+        ).entity_id
+
+    add(plus, device, "switch", "ABC_plus_live_tracking", "max_live")
+    add(plus, device, "sensor", "PET_plus_activity_active_minutes", "max_activity")
+    if standalone:
+        add(plus, device, "device_tracker", "ABC_plus_tracker", "max_plus")
+    if official:
+        tractive = MockConfigEntry(domain="tractive")
+        tractive.add_to_hass(hass)
+        collar = dev_reg.async_get_or_create(
+            config_entry_id=tractive.entry_id, identifiers={("tractive", "ABC")}, name="Traceur"
+        )
+        add(tractive, collar, "device_tracker", "ABC", "collar")
+        add(tractive, collar, "sensor", "ABC_battery_level", "collar_battery")
+    hass.states.async_set("switch.max_live", "off")
+    return device.id
+
+
+def move(hass, entity_id, latitude, longitude=6.97, accuracy=5):
+    hass.states.async_set(
+        entity_id,
+        "not_home",
+        {"latitude": latitude, "longitude": longitude, "gps_accuracy": accuracy},
+    )
+
+
+async def walk_track(hass):
+    return await hass.services.async_call(
+        DOMAIN, "get_walk_track", {"pet_id": "max"}, blocking=True, return_response=True
+    )
+
+
+@pytest.mark.asyncio
+async def test_tractive_plus_collar_is_linked_and_live_during_walks(hass):
+    device_id = add_collar(hass)
+    calls = []
+    for service in ("turn_on", "turn_off"):
+        hass.services.async_register("switch", service, lambda call: calls.append(call))
+    move(hass, "device_tracker.collar", 43.55)
+    hass.states.async_set("sensor.collar_battery", "87", {"unit_of_measurement": "%"})
+    await setup_pet(hass, options={"tractive_device": device_id})
+    assert pet_state(hass, "batterie_du_traceur").state == "87.0"
+
+    await hass.services.async_call(DOMAIN, "start_walk", {"pet_id": "max"}, blocking=True)
+    await hass.async_block_till_done()
+    assert [(c.service, c.data["entity_id"]) for c in calls] == [("turn_on", "switch.max_live")]
+    move(hass, "device_tracker.collar", 43.551)
+    await hass.async_block_till_done()
+    got = await walk_track(hass)
+    assert got["pet_position"]["latitude"] == 43.551
+    assert got["pet_position"]["battery"] == "87"
+    assert len(got["track"]) == len(got["pet_track"]) == 2
+    walk_state = next(s for s in hass.states.async_all("sensor") if "walk_active" in s.attributes)
+    assert not {"track", "pet_track", "_live_switch"} & set(walk_state.attributes)
+
+    await hass.services.async_call(DOMAIN, "end_walk", {"pet_id": "max"}, blocking=True)
+    await hass.async_block_till_done()
+    assert calls[-1].service == "turn_off"
+    got = await walk_track(hass)
+    assert got["active"] is False
+    assert got["pet_position"] is None
+    assert len(got["pet_track"]) == 2
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("option", "state"), [(False, "off"), (True, "on")])
+async def test_live_tracking_is_left_alone(hass, option, state):
+    device_id = add_collar(hass)
+    hass.states.async_set("switch.max_live", state)
+    calls = []
+    for service in ("turn_on", "turn_off"):
+        hass.services.async_register("switch", service, lambda call: calls.append(call))
+    await setup_pet(hass, options={"tractive_device": device_id, "tractive_live": option})
+    for service in ("start_walk", "end_walk"):
+        await hass.services.async_call(DOMAIN, service, {"pet_id": "max"}, blocking=True)
+    await hass.async_block_till_done()
+    assert calls == []
+
+
+@pytest.mark.asyncio
+async def test_walk_starts_even_if_tractive_is_down(hass):
+    device_id = add_collar(hass)
+
+    async def fail(call):
+        raise RuntimeError("Tractive down")
+
+    hass.services.async_register("switch", "turn_on", fail)
+    await setup_pet(hass, options={"tractive_device": device_id})
+    await hass.services.async_call(DOMAIN, "start_walk", {"pet_id": "max"}, blocking=True)
+    await hass.async_block_till_done()
+    assert (await walk_track(hass))["active"] is True
+
+
+@pytest.mark.asyncio
+async def test_standalone_collar_is_refreshed_during_walks(hass):
+    device_id = add_collar(hass, official=False, standalone=True)
+    updates = []
+    entry = await setup_pet(hass, options={"tractive_device": device_id})
+    hass.services.async_register("homeassistant", "update_entity", lambda c: updates.append(c.data))
+    await hass.services.async_call(DOMAIN, "start_walk", {"pet_id": "max"}, blocking=True)
+    async_fire_time_changed(hass, dt_util.utcnow() + timedelta(seconds=31))
+    await hass.async_block_till_done()
+    assert updates[0]["entity_id"] in ("device_tracker.max_plus", ["device_tracker.max_plus"])
+    await hass.services.async_call(DOMAIN, "end_walk", {"pet_id": "max"}, blocking=True)
+    assert entry.runtime_data.refresh_unsub is None
+
+
+@pytest.mark.asyncio
+async def test_phone_points_draw_the_walk_and_collar_stays_apart(hass):
+    device_id = add_collar(hass)
+    # Old collar position, 11 km away: it must not count as the start of the walk.
+    move(hass, "device_tracker.collar", 43.65)
+    await setup_pet(hass, options={"tractive_device": device_id})
+    await hass.services.async_call(DOMAIN, "start_walk", {"pet_id": "max"}, blocking=True)
+    now = dt_util.utcnow()
+
+    async def send(*points):
+        await hass.services.async_call(
+            DOMAIN, "add_walk_points", {"pet_id": "max", "points": list(points)}, blocking=True
+        )
+
+    def point(latitude, seconds):
+        return {
+            "latitude": latitude,
+            "longitude": 6.97,
+            "gps_accuracy": 6,
+            "recorded_at": (now - timedelta(seconds=seconds)).isoformat(),
+        }
+
+    # Sent out of order: 3 points, about 222 m in total.
+    await send(point(43.552, 0), point(43.550, 200), point(43.551, 100))
+    got = await walk_track(hass)
+    assert [p[0] for p in got["track"]] == [43.55, 43.551, 43.552]
+    assert 215 < got["distance_m"] < 230
+    move(hass, "device_tracker.collar", 43.5525)
+    await hass.async_block_till_done()
+    got = await walk_track(hass)
+    assert len(got["track"]) == 3
+    assert got["pet_track"][-1][0] == 43.5525
+
+    await hass.services.async_call(DOMAIN, "end_walk", {"pet_id": "max"}, blocking=True)
+    with pytest.raises(ServiceValidationError):
+        await send(point(43.553, 0))
+
+
+@pytest.mark.asyncio
+async def test_options_refuse_a_collar_without_position(hass):
+    device_id = add_collar(hass, official=False)
+    entry = await setup_pet(hass)
+    flow = await hass.config_entries.options.async_init(entry.entry_id)
+    result = await hass.config_entries.options.async_configure(
+        flow["flow_id"], {"tractive_device": device_id}
+    )
+    assert result["errors"] == {"tractive_device": "tractive_no_position"}
+    result = await hass.config_entries.options.async_configure(flow["flow_id"], {})
+    assert result["type"] == "create_entry"

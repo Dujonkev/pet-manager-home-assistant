@@ -37,6 +37,7 @@ from .helpers import (
     strip_track,
 )
 from .models import PetManagerConfigEntry, PetRuntimeData
+from .tractive import async_linked_options
 
 PARALLEL_UPDATES = 0
 
@@ -45,8 +46,9 @@ def _cleanup_orphaned_linked_sensors(hass: HomeAssistant, entry: PetManagerConfi
     """Remove stale linked-entity sensors from entity_registry when cleared in options."""
     pet_id = entry.data["pet_id"]
     registry = er.async_get(hass)
+    options = async_linked_options(hass, entry)
     for option_key, suffix, _icon in LINKED_SENSOR_OPTIONS:
-        if entry.options.get(option_key):
+        if options.get(option_key):
             continue
         unique_id = f"{pet_id}_{suffix}"
         entity_id = registry.async_get_entity_id(Platform.SENSOR, DOMAIN, unique_id)
@@ -84,8 +86,9 @@ async def async_setup_entry(
         PetLastMealSensor(entry, pet),
     ]
 
+    options = async_linked_options(hass, entry)
     for option_key, suffix, icon in LINKED_SENSOR_OPTIONS:
-        source_entity = entry.options.get(option_key)
+        source_entity = options.get(option_key)
         if source_entity:
             entities.append(PetLinkedEntitySensor(entry, source_entity, suffix, icon))
 

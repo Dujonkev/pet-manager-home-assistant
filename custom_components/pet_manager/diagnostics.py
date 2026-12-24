@@ -18,6 +18,7 @@ TO_REDACT = {
     "description",
     "title",
     "track",
+    "pet_track",
 }
 
 

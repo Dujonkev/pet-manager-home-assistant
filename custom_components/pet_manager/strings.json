@@ -43,6 +43,8 @@
         "title": "GPS, shared devices and reminders",
         "description": "Configure the location, the shared feeder and fountain sensors, and the notification service used for care reminders. Shared sensors cannot tell which pet ate or drank.",
         "data": {
+          "tractive_device": "Tractive Plus collar",
+          "tractive_live": "Live tracking during walks",
           "tracker": "Pet GPS tracker (fallback)",
           "walk_location": "Preferred GPS location for walks",
           "tracker_battery": "Tracker battery",
@@ -55,8 +57,15 @@
           "care_notify_service": "Reminder notification service",
           "shared_feeder_bowl_1": "Feeder · Bowl 1 sensor",
           "shared_feeder_bowl_2": "Feeder · Bowl 2 sensor"
+        },
+        "data_description": {
+          "tractive_device": "Links the position, battery and activity of the collar in one go. The fields below stay available to choose other entities.",
+          "tractive_live": "Turns live tracking on when a walk starts and off when it ends. Uses more collar battery."
         }
       }
+    },
+    "error": {
+      "tractive_no_position": "This collar has no position in Home Assistant. Add the official Tractive integration, or enable standalone entities in the Tractive Plus options."
     }
   },
   "selector": {
@@ -380,6 +389,20 @@
         "pet_id": {
           "name": "Pet ID",
           "description": "Unique identifier of the pet."
+        }
+      }
+    },
+    "add_walk_points": {
+      "name": "Add walk positions",
+      "description": "Adds positions recorded by a phone to the active walk.",
+      "fields": {
+        "pet_id": {
+          "name": "Pet ID",
+          "description": "Unique identifier of the pet."
+        },
+        "points": {
+          "name": "Positions",
+          "description": "List of latitude, longitude, and optionally gps_accuracy and recorded_at."
         }
       }
     },

@@ -146,6 +146,9 @@
     "start_walk": {
       "service": "mdi:play-circle"
     },
+    "add_walk_points": {
+      "service": "mdi:map-marker-path"
+    },
     "end_walk": {
       "service": "mdi:stop-circle"
     },

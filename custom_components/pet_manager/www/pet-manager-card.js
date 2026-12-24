@@ -6,7 +6,7 @@
  * - Interactive local Leaflet 1.9.4 walk map via pet_manager.get_walk_track
  * - Copyable & printable Veterinary Summary via pet_manager.export_summary
  */
-const PM_VERSION = "0.11.0";
+const PM_VERSION = "0.12.0";
 const PAGE_SIZE = 30;
 const LEAFLET_JS_URL = "/pet_manager/vendor/leaflet.js";
 const LEAFLET_CSS_URL = "/pet_manager/vendor/leaflet.css";
@@ -128,6 +128,8 @@ const I18N = {
     map_load_err: "Impossible de charger la carte",
     map_start: "Départ",
     map_end: "Arrivée",
+    map_live: "En direct",
+    map_pet: "Collier",
     confirm_end_walk: "Terminer cette promenade ?",
     confirm_delete_event: "Supprimer définitivement cet événement ?",
     confirm_delete_profile: "Supprimer ce profil et tout son historique ? Cette action est irréversible.",
@@ -267,6 +269,8 @@ const I18N = {
     map_load_err: "Unable to load map",
     map_start: "Start",
     map_end: "Finish",
+    map_live: "Live",
+    map_pet: "Collar",
     confirm_end_walk: "End this walk?",
     confirm_delete_event: "Permanently delete this event?",
     confirm_delete_profile: "Delete this profile and its entire history? This cannot be undone.",
@@ -1109,7 +1113,8 @@ class PetManagerCard extends HTMLElement {
   }
 
   /* ---------- Walk Map (Local Leaflet 1.9.4) ---------- */
-  _destroyMap() {
+  _destroyMap(keepLive = false) {
+    if (!keepLive) clearTimeout(this._liveTimer);
     if (this._map) {
       try {
         this._map.remove();
@@ -1120,17 +1125,21 @@ class PetManagerCard extends HTMLElement {
     }
   }
 
-  async _openWalkMap(eventId) {
+  async _openWalkMap(eventId, live = false) {
     const t = this._t();
     const panel = this.$("map-panel");
     const canvas = this.$("walk-map-canvas");
     const empty = this.$("map-empty");
     const meta = this.$("map-meta");
+    clearTimeout(this._liveTimer);
+    // Suivi en direct : on garde le cadrage choisi et on s'arrête si le plan a été fermé.
+    if (live && (panel.hidden || !this.isConnected)) return;
+    const view = live && this._map ? { center: this._map.getCenter(), zoom: this._map.getZoom() } : null;
     panel.hidden = false;
     empty.hidden = true;
     canvas.hidden = false;
-    meta.textContent = "…";
-    setTimeout(() => panel.scrollIntoView({ block: "nearest", behavior: "smooth" }), 0);
+    if (!live) meta.textContent = "…";
+    if (!live) setTimeout(() => panel.scrollIntoView({ block: "nearest", behavior: "smooth" }), 0);
 
     try {
       const payload = eventId ? { event_id: eventId } : {};
@@ -1140,15 +1149,21 @@ class PetManagerCard extends HTMLElement {
       ]);
 
       const track = Array.isArray(data?.track) ? data.track : [];
+      const petTrack = Array.isArray(data?.pet_track) ? data.pet_track : [];
+      const pet = data?.active ? data.pet_position : null;
+      if (live && panel.hidden) return;
+      if (data?.active) this._liveTimer = setTimeout(() => this._openWalkMap(eventId, true), 15000);
       const potty = Array.isArray(data?.potty_events) ? data.potty_events : [];
       const parts = [];
       if (data?.started_at) parts.push(this.dateTime(data.started_at));
       if (data?.duration_seconds) parts.push(this.duration(data.duration_seconds));
       if (data?.distance_m) parts.push(`📏 ${this.distance(data.distance_m)}`);
+      if (pet?.battery) parts.push(`🔋 ${pet.battery} %`);
+      if (data?.active) parts.push(`🔴 ${t.map_live}`);
       meta.textContent = parts.join(" · ");
 
-      this._destroyMap();
-      if (!track.length && !potty.length) {
+      this._destroyMap(true);
+      if (!track.length && !potty.length && !pet) {
         canvas.hidden = true;
         empty.hidden = false;
         return;
@@ -1164,6 +1179,19 @@ class PetManagerCard extends HTMLElement {
       }).addTo(map);
 
       const boundsPoints = [];
+      if (petTrack.length >= 2) {
+        L.polyline(petTrack, { color: "#ff8f00", weight: 3, opacity: 0.8, dashArray: "4 7" }).addTo(map);
+      }
+      if (pet) {
+        const at = [pet.latitude, pet.longitude];
+        boundsPoints.push(at);
+        L.marker(at, {
+          zIndexOffset: 1000,
+          icon: L.divIcon({ className: "pm-marker", html: "🐾", iconSize: [28, 28], iconAnchor: [14, 14] }),
+        })
+          .bindPopup(`<b>${this.esc(t.map_pet)}</b><br>${this.esc(this.dateTime(pet.updated_at))}`)
+          .addTo(map);
+      }
       if (track.length >= 2) {
         L.polyline(track, { color: "#6d4aff", weight: 4, opacity: 0.85 }).addTo(map);
         L.circleMarker(track[0], { radius: 6, color: "#43a047", fillOpacity: 0.9 })
@@ -1192,13 +1220,20 @@ class PetManagerCard extends HTMLElement {
         L.marker(pt, { icon }).bindPopup(popup).addTo(map);
       }
 
-      if (boundsPoints.length === 1) {
+      if (view) {
+        map.setView(view.center, view.zoom);
+      } else if (boundsPoints.length === 1) {
         map.setView(boundsPoints[0], 16);
       } else {
         map.fitBounds(L.latLngBounds(boundsPoints), { padding: [24, 24], maxZoom: 17 });
       }
       setTimeout(() => map.invalidateSize(), 120);
     } catch (err) {
+      if (live && this._map) {
+        // Coupure passagère : on garde le plan affiché et on réessaie.
+        this._liveTimer = setTimeout(() => this._openWalkMap(eventId, true), 15000);
+        return;
+      }
       this._destroyMap();
       canvas.hidden = true;
       empty.hidden = false;

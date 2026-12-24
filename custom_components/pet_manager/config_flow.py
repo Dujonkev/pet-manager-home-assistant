@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
@@ -27,11 +28,14 @@ from .const import (
     CONF_TRACKER,
     CONF_TRACKER_ACTIVITY,
     CONF_TRACKER_BATTERY,
+    CONF_TRACTIVE_DEVICE,
+    CONF_TRACTIVE_LIVE,
     CONF_WALK_LOCATION,
     CONF_WEIGHT,
     DOMAIN,
 )
 from .helpers import PhotoValidationError, slugify_pet_id, validate_photo_input
+from .tractive import TRACTIVE_PLUS, async_tractive_entities
 
 
 def _species_selector() -> selector.SelectSelector:
@@ -155,11 +159,23 @@ class PetManagerOptionsFlow(config_entries.OptionsFlow):
     async def async_step_init(
         self, user_input: dict[str, Any] | None = None
     ) -> config_entries.ConfigFlowResult:
+        errors: dict[str, str] = {}
+        current: Mapping[str, Any] = self.config_entry.options
         if user_input is not None:
             cleaned = {key: value for key, value in user_input.items() if value not in (None, "")}
-            return self.async_create_entry(title="", data=cleaned)
+            collar = cleaned.get(CONF_TRACTIVE_DEVICE)
+            if not collar:
+                cleaned.pop(CONF_TRACTIVE_LIVE, None)
+            if (
+                collar
+                and not cleaned.get(CONF_TRACKER)
+                and "position" not in async_tractive_entities(self.hass, collar)
+            ):
+                errors[CONF_TRACTIVE_DEVICE] = "tractive_no_position"
+                current = cleaned
+            else:
+                return self.async_create_entry(title="", data=cleaned)
 
-        current = self.config_entry.options
         entity = selector.EntitySelector(selector.EntitySelectorConfig(domain=["device_tracker"]))
         sensors = selector.EntitySelector(selector.EntitySelectorConfig(domain=["sensor"]))
         binary_sensors = selector.EntitySelector(
@@ -190,6 +206,12 @@ class PetManagerOptionsFlow(config_entries.OptionsFlow):
 
         schema_fields = {
             option_key(CONF_CARE_NOTIFY_SERVICE): notify_selector,
+            option_key(CONF_TRACTIVE_DEVICE): selector.DeviceSelector(
+                selector.DeviceSelectorConfig(integration=TRACTIVE_PLUS)
+            ),
+            vol.Optional(
+                CONF_TRACTIVE_LIVE, default=current.get(CONF_TRACTIVE_LIVE, True)
+            ): selector.BooleanSelector(),
             option_key(CONF_TRACKER): entity,
             option_key(CONF_WALK_LOCATION): entity,
             option_key(CONF_TRACKER_BATTERY): sensors,
@@ -202,4 +224,6 @@ class PetManagerOptionsFlow(config_entries.OptionsFlow):
             option_key(CONF_SHARED_FEEDER_BOWL_1): sensors,
             option_key(CONF_SHARED_FEEDER_BOWL_2): sensors,
         }
-        return self.async_show_form(step_id="init", data_schema=vol.Schema(schema_fields))
+        return self.async_show_form(
+            step_id="init", data_schema=vol.Schema(schema_fields), errors=errors
+        )
