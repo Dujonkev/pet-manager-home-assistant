@@ -6,10 +6,13 @@ import android.graphics.BitmapFactory;
 import android.graphics.Canvas;
 import android.graphics.ColorMatrix;
 import android.graphics.ColorMatrixColorFilter;
+import android.graphics.DashPathEffect;
 import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.RectF;
 import android.util.LruCache;
+import android.view.MotionEvent;
+import android.view.ScaleGestureDetector;
 import android.view.View;
 
 import org.json.JSONArray;
@@ -56,7 +59,22 @@ final class RouteMap extends View {
     private final Set<String> failed = new HashSet<>();
     private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
     private final Paint tilePaint = new Paint(Paint.FILTER_BITMAP_FLAG);
+    private final Paint tilePaintPlain = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
     private final int height;
+
+    // Suivi en direct : téléphone, animal, trajet du collier et cadrage au doigt.
+    private final List<double[]> petTrack = new ArrayList<>();
+    private double[] me, pet;
+    private float meAccuracy;
+    private String petLabel = "🐾";
+    private Bitmap petPhoto;
+    private boolean live, whole, fullScreen;
+    private boolean manual;
+    private double camX, camY, camWorld, drawnWorld;
+    private float padTop, padBottom;
+    private ScaleGestureDetector pinch;
+    private float touchX, touchY;
+    private Runnable onManual;
 
     RouteMap(Kit k, JSONArray points, List<Pin> pins, int heightDp, boolean background) {
         super(k.a);
@@ -82,10 +100,97 @@ final class RouteMap extends View {
         return !Double.isNaN(lat) && !Double.isNaN(lon) && Math.abs(lat) <= 85 && Math.abs(lon) <= 180;
     }
 
-    boolean isEmpty() { return track.isEmpty() && pins.isEmpty(); }
+    boolean isEmpty() { return track.isEmpty() && pins.isEmpty() && me == null && pet == null; }
+
+    private static void read(JSONArray points, List<double[]> into) {
+        into.clear();
+        for (int i = 0; points != null && i < points.length(); i++) {
+            JSONArray pt = points.optJSONArray(i);
+            if (pt != null && valid(pt.optDouble(0), pt.optDouble(1))) into.add(new double[]{pt.optDouble(0), pt.optDouble(1)});
+        }
+    }
+
+    /** Met à jour le plan en direct. Chaque position peut être null. */
+    void live(JSONArray points, List<Pin> newPins, JSONArray petPoints, double[] phone, float accuracy, double[] animal, String label, Bitmap photo) {
+        live = true;
+        read(points, track);
+        read(petPoints, petTrack);
+        pins.clear();
+        for (Pin pin : newPins) if (valid(pin.lat, pin.lon)) pins.add(pin);
+        me = phone;
+        meAccuracy = accuracy;
+        pet = animal;
+        petLabel = label;
+        petPhoto = photo;
+        setContentDescription("Carte en direct" + (me != null ? ", ta position" : "") + (pet != null ? ", position du collier" : ""));
+        invalidate();
+    }
+
+    /** Plein écran : déplacement et zoom au doigt, avec la place des panneaux posés dessus. */
+    void fullScreen(float top, float bottom, Runnable whenMoved) {
+        fullScreen = true;
+        padTop = top;
+        padBottom = bottom;
+        onManual = whenMoved;
+        pinch = new ScaleGestureDetector(getContext(), new ScaleGestureDetector.SimpleOnScaleGestureListener() {
+            @Override public boolean onScale(ScaleGestureDetector d) {
+                takeCamera();
+                double before = camWorld, max = k.dp(256) * Math.pow(2, 19), min = k.dp(256) * 4.0;
+                camWorld = Math.max(min, Math.min(max, camWorld * d.getScaleFactor()));
+                // Le point sous les doigts ne bouge pas.
+                double fx = d.getFocusX() - getWidth() / 2.0, fy = d.getFocusY() - getHeight() / 2.0;
+                camX += fx / before - fx / camWorld;
+                camY += fy / before - fy / camWorld;
+                invalidate();
+                return true;
+            }
+        });
+    }
+
+    /** Revient au cadrage automatique : téléphone et animal, ou tout le trajet. */
+    void recenter(boolean everything) {
+        whole = everything;
+        manual = false;
+        invalidate();
+    }
+
+    private void takeCamera() {
+        if (manual) return;
+        manual = true;
+        camWorld = drawnWorld;
+        if (onManual != null) onManual.run();
+    }
+
+    @SuppressLint("ClickableViewAccessibility")
+    @Override public boolean onTouchEvent(MotionEvent e) {
+        if (!fullScreen || drawnWorld == 0) return super.onTouchEvent(e);
+        pinch.onTouchEvent(e);
+        float x = 0, y = 0;
+        int n = 0;
+        for (int i = 0; i < e.getPointerCount(); i++) {
+            if (e.getActionMasked() == MotionEvent.ACTION_POINTER_UP && i == e.getActionIndex()) continue;
+            x += e.getX(i);
+            y += e.getY(i);
+            n++;
+        }
+        x /= n;
+        y /= n;
+        if (e.getActionMasked() == MotionEvent.ACTION_MOVE && (manual || Math.hypot(x - touchX, y - touchY) > k.dp(6))) {
+            takeCamera();
+            camX -= (x - touchX) / camWorld;
+            camY -= (y - touchY) / camWorld;
+            touchX = x;
+            touchY = y;
+            invalidate();
+        } else if (e.getActionMasked() != MotionEvent.ACTION_MOVE) {
+            touchX = x;
+            touchY = y;
+        }
+        return true;
+    }
 
     @Override protected void onMeasure(int w, int h) {
-        setMeasuredDimension(MeasureSpec.getSize(w), k.dp(height));
+        setMeasuredDimension(MeasureSpec.getSize(w), height > 0 ? k.dp(height) : MeasureSpec.getSize(h));
     }
 
     /** Position dans un monde carré de côté 1 (projection Mercator). */
@@ -97,14 +202,21 @@ final class RouteMap extends View {
     }
 
     @Override protected void onDraw(Canvas c) {
-        Path shape = new Path();
-        shape.addRoundRect(0, 0, getWidth(), getHeight(), k.dp(18), k.dp(18), Path.Direction.CW);
-        c.clipPath(shape);
+        if (!fullScreen) {
+            Path shape = new Path();
+            shape.addRoundRect(0, 0, getWidth(), getHeight(), k.dp(18), k.dp(18), Path.Direction.CW);
+            c.clipPath(shape);
+        }
         c.drawColor(k.surface2);
         if (isEmpty()) return;
         double x0 = 1, x1 = 0, y0 = 1, y1 = 0;
-        List<double[]> all = new ArrayList<>(track);
-        for (Pin pin : pins) all.add(new double[]{pin.lat, pin.lon});
+        List<double[]> all = new ArrayList<>();
+        if (me != null) all.add(me);
+        if (pet != null) all.add(pet);
+        if (!live || whole || all.isEmpty()) {
+            all.addAll(track);
+            for (Pin pin : pins) all.add(new double[]{pin.lat, pin.lon});
+        }
         for (double[] pt : all) {
             double x = worldX(pt[1]), y = worldY(pt[0]);
             x0 = Math.min(x0, x); x1 = Math.max(x1, x);
@@ -112,18 +224,34 @@ final class RouteMap extends View {
         }
         float pad = k.dp(34);
         double tile = k.dp(256);
-        double fit = Math.min((getWidth() - 2 * pad) / Math.max(x1 - x0, 1e-9), (getHeight() - 2 * pad) / Math.max(y1 - y0, 1e-9));
+        double free = Math.max(k.dp(60), getHeight() - 2 * pad - padTop - padBottom);
+        double fit = Math.min((getWidth() - 2 * pad) / Math.max(x1 - x0, 1e-9), free / Math.max(y1 - y0, 1e-9));
         double world = Math.min(fit, tile * Math.pow(2, 17));
-        double ox = (x0 + x1) / 2 * world - getWidth() / 2.0, oy = (y0 + y1) / 2 * world - getHeight() / 2.0;
+        double ox = (x0 + x1) / 2 * world - getWidth() / 2.0, oy = (y0 + y1) / 2 * world - (getHeight() + padTop - padBottom) / 2.0;
+        if (manual) {
+            world = camWorld;
+            ox = camX * world - getWidth() / 2.0;
+            oy = camY * world - getHeight() / 2.0;
+        } else {
+            camX = (ox + getWidth() / 2.0) / world;
+            camY = (oy + getHeight() / 2.0) / world;
+        }
+        drawnWorld = world;
 
         if (background) drawTiles(c, world, ox, oy, tile);
 
-        if (track.size() > 1) {
-            Path path = new Path();
-            for (int i = 0; i < track.size(); i++) {
-                float x = (float) (worldX(track.get(i)[1]) * world - ox), y = (float) (worldY(track.get(i)[0]) * world - oy);
-                if (i == 0) path.moveTo(x, y); else path.lineTo(x, y);
-            }
+        if (petTrack.size() > 1) {
+            p.setStyle(Paint.Style.STROKE);
+            p.setStrokeCap(Paint.Cap.ROUND);
+            p.setStrokeWidth(k.dp(3));
+            p.setColor(k.warn);
+            p.setPathEffect(new DashPathEffect(new float[]{k.dp(3), k.dp(7)}, 0));
+            c.drawPath(line(petTrack, pet, world, ox, oy), p);
+            p.setPathEffect(null);
+            p.setStyle(Paint.Style.FILL);
+        }
+        if (track.size() > 1 || track.size() == 1 && me != null) {
+            Path path = line(track, me, world, ox, oy);
             p.setStyle(Paint.Style.STROKE);
             p.setStrokeJoin(Paint.Join.ROUND);
             p.setStrokeCap(Paint.Cap.ROUND);
@@ -135,7 +263,7 @@ final class RouteMap extends View {
             c.drawPath(path, p);
             p.setStyle(Paint.Style.FILL);
             dot(c, track.get(0), world, ox, oy, k.good);
-            dot(c, track.get(track.size() - 1), world, ox, oy, k.bad);
+            if (!live) dot(c, track.get(track.size() - 1), world, ox, oy, k.bad);
         }
         p.setTextAlign(Paint.Align.CENTER);
         for (Pin pin : pins) {
@@ -150,15 +278,73 @@ final class RouteMap extends View {
             c.drawText(pin.label, x, y - (p.ascent() + p.descent()) / 2, p);
             p.setFakeBoldText(false);
         }
+        if (me != null) drawMe(c, world, ox, oy);
+        if (pet != null) drawPet(c, world, ox, oy);
         if (background) {
             String credit = "© OpenStreetMap";
             p.setTextSize(k.dp(10));
-            p.setTextAlign(Paint.Align.RIGHT);
+            p.setTextAlign(Paint.Align.LEFT);
             float w = p.measureText(credit);
             p.setColor(Kit.alpha(k.surface, 0xCC));
-            c.drawRect(getWidth() - w - k.dp(10), getHeight() - k.dp(17), getWidth(), getHeight(), p);
+            float base = getHeight() - padBottom;
+            // En plein écran, à gauche : les boutons flottants occupent la droite.
+            float left = fullScreen ? k.dp(12) : getWidth() - w - k.dp(10);
+            c.drawRect(left, base - k.dp(17), left + w + k.dp(10), base, p);
             p.setColor(k.muted);
-            c.drawText(credit, getWidth() - k.dp(6), getHeight() - k.dp(5), p);
+            c.drawText(credit, left + k.dp(5), base - k.dp(5), p);
+        }
+    }
+
+    private static Path line(List<double[]> points, double[] end, double world, double ox, double oy) {
+        Path path = new Path();
+        for (int i = 0; i < points.size(); i++) {
+            float x = (float) (worldX(points.get(i)[1]) * world - ox), y = (float) (worldY(points.get(i)[0]) * world - oy);
+            if (i == 0) path.moveTo(x, y); else path.lineTo(x, y);
+        }
+        if (end != null) path.lineTo((float) (worldX(end[1]) * world - ox), (float) (worldY(end[0]) * world - oy));
+        return path;
+    }
+
+    /** Point bleu du téléphone, avec le cercle de précision. */
+    private void drawMe(Canvas c, double world, double ox, double oy) {
+        float x = (float) (worldX(me[1]) * world - ox), y = (float) (worldY(me[0]) * world - oy);
+        float r = (float) (meAccuracy * world / (40_075_017 * Math.cos(Math.toRadians(me[0]))));
+        p.setStyle(Paint.Style.FILL);
+        if (r > k.dp(12)) {
+            p.setColor(0x332979FF);
+            c.drawCircle(x, y, r, p);
+        }
+        p.setColor(0x40000000);
+        c.drawCircle(x, y + k.dp(1), k.dp(12), p);
+        p.setColor(0xFFFFFFFF);
+        c.drawCircle(x, y, k.dp(11), p);
+        p.setColor(0xFF2979FF);
+        c.drawCircle(x, y, k.dp(8), p);
+    }
+
+    /** Photo de l'animal (ou son émoji) dans une bulle posée sur sa position. */
+    private void drawPet(Canvas c, double world, double ox, double oy) {
+        float x = (float) (worldX(pet[1]) * world - ox), y = (float) (worldY(pet[0]) * world - oy);
+        float r = k.dp(fullScreen ? 24 : 19), cy = y - r - k.dp(9);
+        Path tip = new Path();
+        tip.moveTo(x - k.dp(8), cy + r - k.dp(4));
+        tip.lineTo(x + k.dp(8), cy + r - k.dp(4));
+        tip.lineTo(x, y);
+        tip.close();
+        p.setStyle(Paint.Style.FILL);
+        p.setColor(k.warn);
+        c.drawPath(tip, p);
+        c.drawCircle(x, cy, r, p);
+        p.setColor(k.surface);
+        c.drawCircle(x, cy, r - k.dp(3), p);
+        if (petPhoto != null) {
+            float in = r - k.dp(3);
+            c.drawBitmap(petPhoto, null, new RectF(x - in, cy - in, x + in, cy + in), tilePaintPlain);
+        } else {
+            p.setColor(0xFF000000);
+            p.setTextAlign(Paint.Align.CENTER);
+            p.setTextSize(r);
+            c.drawText(petLabel, x, cy - (p.ascent() + p.descent()) / 2, p);
         }
     }
 

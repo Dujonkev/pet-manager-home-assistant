@@ -1,5 +1,14 @@
 # Journal des versions
 
+## 0.12.0 — application Android 2.2
+
+- **Collier Tractive Plus** : un seul réglage relie la position, la batterie et l'activité du collier à l'animal (**Configurer → Collier Tractive Plus**).
+- **Suivi en direct automatique** : il s'allume au départ de la promenade et s'éteint à la fin. S'il était déjà allumé, il n'est pas touché. Se désactive dans les options.
+- **Carte en direct dans l'appli** : elle s'ouvre dès le départ, avec la position du téléphone, celle du collier, la distance entre les deux et le trajet. Zoom et déplacement au doigt.
+- **Trajet suivi par le téléphone**, même écran éteint, avec une notification visible. Sans réseau, les positions sont gardées et envoyées plus tard.
+- **Carte Home Assistant** : le plan d'une promenade en cours se met à jour tout seul et montre le collier.
+- Nouvelle action `pet_manager.add_walk_points`, pour envoyer des positions à une promenade.
+
 ## 0.11.0 — application Android 2.1
 
 - **Trois widgets pour l'écran d'accueil** :

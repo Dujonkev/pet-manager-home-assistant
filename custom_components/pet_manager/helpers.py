@@ -103,6 +103,19 @@ def add_track_point(
     return True
 
 
+def add_pet_point(walk: dict[str, Any], lat: float, lon: float, accuracy: float | None) -> bool:
+    """Append a collar position, kept apart from the walk itself (no effect on distance)."""
+    if accuracy is not None and accuracy > TRACK_MAX_ACCURACY_M:
+        return False
+    track = walk.setdefault("pet_track", [])
+    if track and haversine_m(track[-1][0], track[-1][1], lat, lon) < TRACK_MIN_STEP_M:
+        return False
+    track.append([round(lat, 6), round(lon, 6)])
+    if len(track) > TRACK_MAX_POINTS:
+        del track[0]
+    return True
+
+
 def downsample_track(track: list[Any], limit: int = TRACK_ARCHIVE_POINTS) -> list[Any]:
     """Reduce a GPS polyline to at most `limit` evenly spaced points."""
     if len(track) <= limit:
@@ -113,7 +126,9 @@ def downsample_track(track: list[Any], limit: int = TRACK_ARCHIVE_POINTS) -> lis
 
 def strip_track(record: dict[str, Any]) -> dict[str, Any]:
     """Return a shallow copy of a record without internal or heavy GPS track fields."""
-    return {k: v for k, v in record.items() if k not in ("track", "_last_point_at")}
+    return {
+        k: v for k, v in record.items() if k not in ("track", "pet_track") and not k.startswith("_")
+    }
 
 
 def cap_exposed_records(

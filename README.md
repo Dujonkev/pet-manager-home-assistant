@@ -56,6 +56,8 @@ Les **options** de chaque profil (bouton **Configurer**) permettent d'associer (
 | Option | Rôle |
 | --- | --- |
 | Position GPS prioritaire pour les promenades | Entité lue lors d'un besoin et suivie pendant la promenade pour la distance (ex. `device_tracker` du téléphone). |
+| **Collier Tractive Plus** | Relie d'un coup la position, la batterie et l'activité du collier [Tractive Plus](https://github.com/Dujonkev/tractive-plus). Il faut aussi l'intégration Tractive officielle, ou les entités autonomes de Tractive Plus. |
+| Suivi en direct pendant les promenades | Allumé au départ, éteint à la fin (activé par défaut avec un collier relié). |
 | Traceur GPS de l'animal (repli) | Utilisé si aucune position prioritaire n'est choisie. |
 | Batterie / activité du traceur | Exposées comme capteurs Pet Manager sur l'appareil de l'animal. |
 | Distributeur et fontaine | Mesures partagées (non attribuées automatiquement à un animal). |
@@ -127,6 +129,7 @@ Domaine `pet_manager` ; `pet_id` est requis partout.
 | `add_health_event` / `complete_care` | Ajouter un soin (récurrent ou non) et le marquer comme fait |
 | `edit_event` / `delete_event` | Modifier (y compris vider `due_date`) ou supprimer un événement |
 | `start_walk` / `log_potty` / `end_walk` | Piloter les promenades et besoins géolocalisés |
+| `add_walk_points` | Ajouter au trajet des positions relevées par un téléphone |
 | `update_profile` / `delete_profile` | Mettre à jour (photo JPEG validée) ou supprimer un profil |
 | `get_events` *(réponse)* | Renvoyer le journal filtré (sans tracé GPS) |
 | `get_walk_track` *(réponse)* | Renvoyer le tracé GPS et les coordonnées des besoins d'une promenade |
@@ -135,6 +138,8 @@ Domaine `pet_manager` ; `pet_id` est requis partout.
 ## 📱 Application Android
 
 ![Aperçu de l'application Android](docs/appli-android.png)
+
+![Carte en direct pendant une promenade](docs/appli-carte.png)
 
 ![Nouvelle icône et widgets de l'écran d'accueil](docs/appli-widgets.png)
 

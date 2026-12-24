@@ -43,6 +43,8 @@
         "title": "GPS, appareils partagés et rappels",
         "description": "Configure la position, les capteurs partagés du distributeur et de la fontaine, ainsi que le service de notification des rappels de soins. Les capteurs partagés ne prouvent pas quel animal a consommé.",
         "data": {
+          "tractive_device": "Collier Tractive Plus",
+          "tractive_live": "Suivi en direct pendant les promenades",
           "tracker": "Traceur GPS de l'animal (repli)",
           "walk_location": "Position GPS prioritaire pour les promenades",
           "tracker_battery": "Batterie du traceur",
@@ -55,8 +57,15 @@
           "care_notify_service": "Service de notification des rappels",
           "shared_feeder_bowl_1": "Distributeur · Capteur du bol 1",
           "shared_feeder_bowl_2": "Distributeur · Capteur du bol 2"
+        },
+        "data_description": {
+          "tractive_device": "Relie d'un coup la position, la batterie et l'activité du collier. Les champs plus bas restent là pour choisir d'autres entités.",
+          "tractive_live": "Allume le suivi en direct au départ et l'éteint à la fin. Le collier consomme plus de batterie."
         }
       }
+    },
+    "error": {
+      "tractive_no_position": "Ce collier n'a pas de position dans Home Assistant. Ajoute l'intégration Tractive officielle, ou active les entités autonomes dans les options de Tractive Plus."
     }
   },
   "selector": {
@@ -380,6 +389,20 @@
         "pet_id": {
           "name": "Identifiant de l'animal",
           "description": "Identifiant unique de l'animal."
+        }
+      }
+    },
+    "add_walk_points": {
+      "name": "Ajouter des positions à la promenade",
+      "description": "Ajoute les positions relevées par un téléphone à la promenade en cours.",
+      "fields": {
+        "pet_id": {
+          "name": "Identifiant de l'animal",
+          "description": "Identifiant unique de l'animal."
+        },
+        "points": {
+          "name": "Positions",
+          "description": "Liste de latitude, longitude, et si possible gps_accuracy et recorded_at."
         }
       }
     },

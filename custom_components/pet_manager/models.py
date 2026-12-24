@@ -21,6 +21,7 @@ class PetRuntimeData:
     active_walk: dict[str, Any] | None = None
     lock: asyncio.Lock = field(default_factory=asyncio.Lock)
     track_unsub: CALLBACK_TYPE | None = None
+    refresh_unsub: CALLBACK_TYPE | None = None
     dirty: bool = False
 
     def serialize(self) -> dict[str, Any]:

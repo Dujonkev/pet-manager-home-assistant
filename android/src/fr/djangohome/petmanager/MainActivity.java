@@ -3,6 +3,7 @@ package fr.djangohome.petmanager;
 import android.Manifest;
 import android.app.Activity;
 import android.app.DatePickerDialog;
+import android.app.Dialog;
 import android.app.Notification;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
@@ -41,8 +42,11 @@ import android.util.Base64;
 import android.util.Log;
 import android.view.Gravity;
 import android.view.View;
+import android.view.ViewGroup;
+import android.view.Window;
 import android.view.WindowManager;
 import android.widget.EditText;
+import android.widget.FrameLayout;
 import android.widget.HorizontalScrollView;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
@@ -130,6 +134,15 @@ public class MainActivity extends Activity {
     private LinearLayout navBar;
     private TextView statusLine;
     private TextView walkTimer;
+    // Carte de la promenade en cours : petite sur l'accueil, grande en plein écran.
+    private static final long TRACK_MS = 10_000;
+    private RouteMap smallMap;
+    private RouteMap bigMap;
+    private Dialog mapDialog;
+    private TextView mapTimer, mapDistance, mapStatus, mapGap;
+    private JSONObject liveTrack;
+    private String liveTrackPet;
+    private boolean trackLoading = false;
     private final List<Pet> pets = new ArrayList<>();
     private String lastSignature = "";
     private int tab = HOME;
@@ -241,6 +254,8 @@ public class MainActivity extends Activity {
         if (!url().isEmpty() && !token().isEmpty()) refresh(false);
         ui.postDelayed(autoRefresh, REFRESH_MS);
         ui.post(ticker);
+        WalkService.onMove = this::updateMaps;
+        ui.post(trackPoll);
     }
 
     @Override
@@ -249,11 +264,14 @@ public class MainActivity extends Activity {
         resumed = false;
         ui.removeCallbacks(autoRefresh);
         ui.removeCallbacks(ticker);
+        ui.removeCallbacks(trackPoll);
+        WalkService.onMove = null;
     }
 
     @Override
     protected void onDestroy() {
         super.onDestroy();
+        if (mapDialog != null) mapDialog.dismiss();
         io.shutdownNow();
     }
 
@@ -279,7 +297,16 @@ public class MainActivity extends Activity {
             if (walkTimer != null && p != null && p.walkActive && p.walkStartedAt != null) {
                 walkTimer.setText(formatElapsed(p.walkStartedAt));
             }
+            if (mapDialog != null && p != null && p.walkStartedAt != null) mapTimer.setText(formatElapsed(p.walkStartedAt));
             ui.postDelayed(this, 1000);
+        }
+    };
+
+    private final Runnable trackPoll = new Runnable() {
+        @Override public void run() {
+            if (!resumed) return;
+            loadLiveTrack();
+            ui.postDelayed(this, TRACK_MS);
         }
     };
 
@@ -329,6 +356,8 @@ public class MainActivity extends Activity {
         if ("walk".equals(what)) {
             if (p.walkActive) toast("Promenade déjà en cours");
             else startWalk();
+        } else if ("map".equals(what)) {
+            if (p.walkActive) showLiveMap();
         } else if ("endwalk".equals(what)) {
             if (p.walkActive) endWalkSheet(p);
             else toast("Aucune promenade en cours");
@@ -362,6 +391,7 @@ public class MainActivity extends Activity {
     /** Notification pendant une promenade : chrono et boutons Pipi / Caca sans chercher l'appli. */
     private void updateNotification() {
         updateWidgets();
+        followWalk();
         NotificationManager nm = getSystemService(NotificationManager.class);
         if (nm == null) return;
         for (int i = 0; i < pets.size(); i++) {
@@ -369,20 +399,28 @@ public class MainActivity extends Activity {
             String tagName = "walk_" + p.id;
             OffsetDateTime start = parseDateTime(p.walkStartedAt);
             if (!p.walkActive || start == null) { nm.cancel(tagName, 1); continue; }
-            nm.createNotificationChannel(new NotificationChannel("walk", "Promenade en cours", NotificationManager.IMPORTANCE_LOW));
-            Notification.Builder b = new Notification.Builder(this, "walk")
-                    .setSmallIcon(R.drawable.ic_pets)
-                    .setColor(0xFF0B7A8C)
-                    .setContentTitle("Promenade de " + p.name)
-                    .setContentText("Touche Pipi ou Caca pour l'enregistrer ici")
-                    .setWhen(start.toInstant().toEpochMilli()).setShowWhen(true).setUsesChronometer(true)
-                    .setOngoing(true).setOnlyAlertOnce(true)
-                    .setTimeoutAfter(6 * 3600_000L)
-                    .setContentIntent(command(i * 10, "open", p.id))
-                    .addAction(new Notification.Action.Builder(null, "💧 Pipi", command(i * 10 + 1, "pee", p.id)).build())
-                    .addAction(new Notification.Action.Builder(null, "💩 Caca", command(i * 10 + 2, "poop", p.id)).build());
-            nm.notify(tagName, 1, b.build());
+            // Le suivi GPS a déjà sa propre notification, avec les mêmes boutons.
+            if (p.id.equals(WalkService.petId)) { nm.cancel(tagName, 1); continue; }
+            nm.notify(tagName, 1, walkNotification(this, i * 10, p.id, p.name, start.toInstant().toEpochMilli(), "open",
+                    "Touche Pipi ou Caca pour l'enregistrer ici"));
         }
+    }
+
+    static Notification walkNotification(Context c, int code, String petId, String name, long start, String touch, String text) {
+        NotificationManager nm = c.getSystemService(NotificationManager.class);
+        if (nm != null) nm.createNotificationChannel(new NotificationChannel("walk", "Promenade en cours", NotificationManager.IMPORTANCE_LOW));
+        return new Notification.Builder(c, "walk")
+                .setSmallIcon(R.drawable.ic_pets)
+                .setColor(0xFF0B7A8C)
+                .setContentTitle("Promenade de " + name)
+                .setContentText(text)
+                .setWhen(start).setShowWhen(true).setUsesChronometer(true)
+                .setOngoing(true).setOnlyAlertOnce(true)
+                .setTimeoutAfter(6 * 3600_000L)
+                .setContentIntent(command(c, code, touch, petId))
+                .addAction(new Notification.Action.Builder(null, "💧 Pipi", command(c, code + 1, "pee", petId)).build())
+                .addAction(new Notification.Action.Builder(null, "💩 Caca", command(c, code + 2, "poop", petId)).build())
+                .build();
     }
 
     private void updateWidgets() {
@@ -410,8 +448,8 @@ public class MainActivity extends Activity {
             toast("Appuie longuement sur l'écran d'accueil, puis choisis Widgets");
     }
 
-    private PendingIntent command(int code, String what, String petId) {
-        return PendingIntent.getActivity(this, code, commandIntent(what, petId),
+    private static PendingIntent command(Context c, int code, String what, String petId) {
+        return PendingIntent.getActivity(c, code, commandIntent(c, what, petId),
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
     }
 
@@ -525,6 +563,7 @@ public class MainActivity extends Activity {
     private static boolean isQueueableWalkAction(String service) {
         return "start_walk".equals(service)
                 || "log_potty".equals(service)
+                || "add_walk_points".equals(service)
                 || "end_walk".equals(service);
     }
 
@@ -1065,6 +1104,10 @@ public class MainActivity extends Activity {
 
     private void renderHome(Pet p) {
         LocalDate today = LocalDate.now();
+        if (p.walkActive) {
+            content.addView(walkCard(p), Kit.fill());
+            space(12);
+        }
         LinearLayout profile = k.card();
         LinearLayout top = k.horizontal();
         View photo = avatar(p, 84);
@@ -1108,7 +1151,7 @@ public class MainActivity extends Activity {
 
         // Un chat sans promenade : la carte passe après les saisies du quotidien.
         boolean walks = p.walkActive || !"cat".equals(p.species) || lastWalk(p) != null;
-        if (walks) content.addView(walkCard(p), Kit.fill());
+        if (walks && !p.walkActive) content.addView(walkCard(p), Kit.fill());
 
         content.addView(k.section("Noter", null, null));
         content.addView(k.row(
@@ -1192,6 +1235,10 @@ public class MainActivity extends Activity {
             if ("poop".equals(e.optString("type"))) poop++;
         }
         LinearLayout c = k.heroCard();
+        if (smallMap == null) {
+            smallMap = new RouteMap(k, null, new ArrayList<>(), 210, prefs.getBoolean("map_tiles", true));
+            k.tap(smallMap, "Ouvrir la carte en grand", this::showLiveMap);
+        } else if (smallMap.getParent() != null) ((ViewGroup) smallMap.getParent()).removeView(smallMap);
         LinearLayout head = k.horizontal();
         head.addView(k.text("Promenade en cours", 15, k.onHero, true), Kit.weight());
         TextView from = k.text("depuis " + time(p.walkStartedAt), 13.5f, Kit.alpha(k.onHero, 0xD9), false);
@@ -1202,11 +1249,23 @@ public class MainActivity extends Activity {
         c.addView(walkTimer);
         c.addView(k.row(k.figure(formatDistance(p.walkDistanceM), "distance", k.onHero),
                 k.figure("💧 " + pee, "pipi", k.onHero), k.figure("💩 " + poop, "caca", k.onHero)), Kit.fill());
-        k.space(c, 16);
+        k.space(c, 14);
+        c.addView(smallMap, Kit.fill());
+        updateMaps();
+        k.space(c, 12);
+        if (!p.id.equals(WalkService.petId)) {
+            // Lancée ailleurs (Home Assistant, autre téléphone) : on ne prend pas la main tout seul.
+            c.addView(k.button(R.drawable.ic_location_on, "Suivre avec ce téléphone", Kit.HERO_TONAL, () -> askLocation(() -> {
+                if (!WalkService.allowed(this)) { toast("Autorise la position dans les réglages d'Android"); return; }
+                track(p, false);
+                ui.postDelayed(() -> render(true), 600);
+            })), Kit.fill());
+            k.space(c, 8);
+        }
         c.addView(k.row(k.button(0, "💧  Pipi", Kit.HERO, () -> logPotty("pee")),
                 k.button(0, "💩  Caca", Kit.HERO, () -> logPotty("poop"))), Kit.fill());
         k.space(c, 8);
-        c.addView(k.row(k.button(R.drawable.ic_map, "Voir le trajet", Kit.HERO_TONAL, () -> walkSheet(p, null)),
+        c.addView(k.row(k.button(R.drawable.ic_map, "Grande carte", Kit.HERO_TONAL, this::showLiveMap),
                 k.button(R.drawable.ic_stop, "Terminer", Kit.HERO_TONAL, () -> endWalkSheet(p))), Kit.fill());
         return c;
     }
@@ -1498,9 +1557,254 @@ public class MainActivity extends Activity {
         if (Build.VERSION.SDK_INT >= 33 && !prefs.getBoolean("notif_asked", false)
                 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
             prefs.edit().putBoolean("notif_asked", true).apply();
+            // Une seule demande à la fois : Android annule la seconde.
+            if (!WalkService.allowed(this) && !prefs.getBoolean("location_refused", false)) {
+                pendingLocationAction = () -> beginWalk(p);
+                requestPermissions(new String[]{Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION,
+                        Manifest.permission.POST_NOTIFICATIONS}, REQ_LOCATION);
+                return;
+            }
             requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, REQ_NOTIFICATIONS);
         }
-        callService("start_walk", new JSONObject(), "Bonne promenade !");
+        askLocation(() -> beginWalk(p));
+    }
+
+    private void beginWalk(Pet p) {
+        callService(p.id, "start_walk", new JSONObject(), "Bonne promenade !", () -> {
+            walkStarted(p.id);
+            showLiveMap();
+        });
+    }
+
+    /** Demande la position une fois ; la suite s'exécute aussi en cas de refus. */
+    private void askLocation(Runnable then) {
+        if (WalkService.allowed(this) || prefs.getBoolean("location_refused", false)) { then.run(); return; }
+        pendingLocationAction = then;
+        requestPermissions(new String[]{Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION}, REQ_LOCATION);
+    }
+
+    /** La promenade vient d'être lancée depuis ce téléphone : affichage immédiat et suivi GPS. */
+    private void walkStarted(String petId) {
+        applyOffline(petId, "start_walk", new JSONObject());
+        for (Pet p : pets) if (p.id.equals(petId)) track(p, true);
+        liveTrack = null;
+        render(true);
+        refresh(false, true);
+    }
+
+    private void track(Pet p, boolean fresh) {
+        OffsetDateTime start = parseDateTime(p.walkStartedAt);
+        prefs.edit().putString("tracking_pet", p.id).apply();
+        WalkService.start(this, p.id, p.name, start == null ? System.currentTimeMillis() : start.toInstant().toEpochMilli(), fresh);
+    }
+
+    /** Arrête le suivi quand la promenade est finie, le reprend si Android avait fermé l'appli. */
+    private void followWalk() {
+        String followed = prefs.getString("tracking_pet", "");
+        for (Pet p : pets) {
+            if (p.id.equals(followed)) {
+                if (!p.walkActive) {
+                    prefs.edit().remove("tracking_pet").apply();
+                    WalkService.stop(this);
+                } else if (resumed && WalkService.petId == null) track(p, false);
+            }
+        }
+        Pet p = current();
+        if (mapDialog != null && (p == null || !p.walkActive)) mapDialog.dismiss();
+        loadLiveTrack();
+    }
+
+    private void endWalk(Pet p, String note) {
+        busy = true;
+        setStatus("Envoi du trajet…", k.muted);
+        WalkService.flush(left -> {
+            busy = false;
+            try {
+                JSONObject end = new JSONObject().put("note", note);
+                if (left.length() == 0 || !p.id.equals(WalkService.petId)) {
+                    callService(p.id, "end_walk", end, "Promenade terminée", null);
+                    return;
+                }
+                // Hors ligne : le trajet doit partir avant la fin de la promenade.
+                enqueueOfflineAction("add_walk_points", new JSONObject().put("pet_id", p.id).put("points", left), "Trajet");
+                enqueueOfflineAction("end_walk", end.put("pet_id", p.id), "Promenade terminée");
+                applyOffline(p.id, "end_walk", end);
+                saveLastData(pets);
+                toast("Hors ligne : promenade gardée pour plus tard");
+                render(true);
+                updateNotification();
+                refresh(false, true);
+            } catch (Exception e) { toast(e.getMessage()); }
+        });
+    }
+
+    // ------------------------------------------------------------------ carte en direct
+
+    private void loadLiveTrack() {
+        Pet p = current();
+        if (p == null || !p.walkActive || trackLoading || !resumed || io.isShutdown() || tab != HOME && mapDialog == null) return;
+        trackLoading = true;
+        io.execute(() -> {
+            JSONObject got = null;
+            try {
+                got = new JSONObject(http("POST", "/api/services/pet_manager/get_walk_track?return_response",
+                        new JSONObject().put("pet_id", p.id).put("event_id", "active"))).optJSONObject("service_response");
+            } catch (Exception e) { Log.w(TAG, "Trajet en direct indisponible : " + e.getMessage()); }
+            JSONObject result = got;
+            ui.post(() -> {
+                trackLoading = false;
+                if (isDestroyed() || result == null) return;
+                liveTrack = result;
+                liveTrackPet = p.id;
+                updateMaps();
+            });
+        });
+    }
+
+    private void updateMaps() {
+        Pet p = current();
+        if (p == null || !p.walkActive) return;
+        JSONObject t = p.id.equals(liveTrackPet) ? liveTrack : null;
+        boolean here = p.id.equals(WalkService.petId);
+        Location loc = here ? WalkService.last : null;
+        double[] me = loc == null ? null : new double[]{loc.getLatitude(), loc.getLongitude()};
+        // Le téléphone connaît tout le trajet s'il a suivi depuis le départ ; sinon Home Assistant.
+        JSONArray track = here && WalkService.complete ? WalkService.trail() : t == null ? null : t.optJSONArray("track");
+        JSONObject collar = t == null ? null : t.optJSONObject("pet_position");
+        double[] pet = collar == null ? null : new double[]{collar.optDouble("latitude"), collar.optDouble("longitude")};
+        List<RouteMap.Pin> pins = pottyPins(t);
+        String u = photoUrl(p);
+        for (RouteMap m : new RouteMap[]{smallMap, bigMap}) {
+            if (m != null) m.live(track, pins, t == null ? null : t.optJSONArray("pet_track"), me,
+                    loc != null && loc.hasAccuracy() ? loc.getAccuracy() : 0, pet, emoji(p.species), u.isEmpty() ? null : photos.get(u));
+        }
+        if (mapDialog == null) return;
+        mapDistance.setText(formatDistance(here && WalkService.complete ? length(track) : p.walkDistanceM));
+        mapStatus.setText(me != null ? "Position du téléphone" + (loc.hasAccuracy() ? " à " + Math.round(loc.getAccuracy()) + " m près" : "")
+                : here ? "Recherche du GPS…" : WalkService.allowed(this) ? "Trajet suivi par Home Assistant" : "Position du téléphone non autorisée");
+        if (pet == null) {
+            mapGap.setVisibility(View.GONE);
+            return;
+        }
+        StringBuilder sb = new StringBuilder(emoji(p.species)).append(' ').append(p.name);
+        if (me != null) {
+            float[] gap = new float[1];
+            Location.distanceBetween(me[0], me[1], pet[0], pet[1], gap);
+            sb.append(" à ").append(formatDistance(gap[0]));
+        }
+        sb.append(" · collier ").append(ago(collar.optString("updated_at")));
+        if (!collar.isNull("battery")) sb.append(" · 🔋 ").append(collar.optString("battery")).append(" %");
+        mapGap.setText(sb);
+        mapGap.setVisibility(View.VISIBLE);
+    }
+
+    private static List<RouteMap.Pin> pottyPins(JSONObject track) {
+        List<RouteMap.Pin> pins = new ArrayList<>();
+        JSONArray potty = track == null ? null : track.optJSONArray("potty_events");
+        for (int i = 0; potty != null && i < potty.length(); i++) {
+            JSONObject e = potty.optJSONObject(i);
+            if (e != null) pins.add(new RouteMap.Pin(e.optDouble("latitude"), e.optDouble("longitude"), "poop".equals(e.optString("type")) ? "💩" : "💧"));
+        }
+        return pins;
+    }
+
+    private static double length(JSONArray track) {
+        double total = 0;
+        float[] step = new float[1];
+        for (int i = 1; track != null && i < track.length(); i++) {
+            JSONArray a = track.optJSONArray(i - 1), b = track.optJSONArray(i);
+            Location.distanceBetween(a.optDouble(0), a.optDouble(1), b.optDouble(0), b.optDouble(1), step);
+            total += step[0];
+        }
+        return total;
+    }
+
+    /** Carte plein écran : téléphone, collier, trajet, et les boutons de la promenade. */
+    private void showLiveMap() {
+        Pet p = current();
+        if (p == null || !p.walkActive || mapDialog != null || isFinishing() || isDestroyed()) return;
+        Dialog d = new Dialog(this, k.dark ? android.R.style.Theme_Material_NoActionBar : android.R.style.Theme_Material_Light_NoActionBar);
+        FrameLayout root = new FrameLayout(this);
+        root.setBackgroundColor(k.bg);
+        bigMap = new RouteMap(k, null, new ArrayList<>(), 0, prefs.getBoolean("map_tiles", true));
+        root.addView(bigMap, new FrameLayout.LayoutParams(Kit.FILL, Kit.FILL));
+
+        LinearLayout top = k.horizontal();
+        top.setPadding(k.dp(6), k.dp(6), k.dp(16), k.dp(6));
+        top.setBackground(k.round(k.surface, 24));
+        top.setElevation(k.dp(6));
+        top.addView(k.iconButton(R.drawable.ic_expand_more, "Réduire la carte", k.text, d::dismiss));
+        LinearLayout who = k.vertical();
+        who.setPadding(k.dp(4), 0, k.dp(8), 0);
+        who.addView(k.text(p.name, 17, k.text, true));
+        mapStatus = k.text("", 12.5f, k.muted, false);
+        mapStatus.setSingleLine(true);
+        mapStatus.setEllipsize(TextUtils.TruncateAt.END);
+        who.addView(mapStatus);
+        top.addView(who, Kit.weight());
+        LinearLayout figures = k.vertical();
+        mapTimer = k.digits(formatElapsed(p.walkStartedAt), 19, k.accent);
+        mapTimer.setGravity(Gravity.END);
+        mapDistance = k.digits("", 13.5f, k.text);
+        mapDistance.setGravity(Gravity.END);
+        figures.addView(mapTimer);
+        figures.addView(mapDistance);
+        top.addView(figures);
+        FrameLayout.LayoutParams tp = new FrameLayout.LayoutParams(Kit.FILL, Kit.WRAP, Gravity.TOP);
+        tp.setMargins(k.dp(12), k.dp(10), k.dp(12), 0);
+        root.addView(top, tp);
+
+        LinearLayout bottom = k.vertical();
+        LinearLayout views = k.horizontal();
+        views.setGravity(Gravity.END);
+        views.addView(floating("Tout le trajet", () -> bigMap.recenter(true)));
+        views.addView(floating("Recentrer", () -> bigMap.recenter(false)));
+        bottom.addView(views, Kit.fill());
+        k.space(bottom, 10);
+        LinearLayout panel = k.vertical();
+        panel.setPadding(k.dp(14), k.dp(12), k.dp(14), k.dp(14));
+        panel.setBackground(k.round(k.surface, 24));
+        panel.setElevation(k.dp(6));
+        mapGap = k.text("", 14.5f, k.text, true);
+        mapGap.setPadding(k.dp(4), 0, 0, k.dp(10));
+        mapGap.setVisibility(View.GONE);
+        panel.addView(mapGap);
+        panel.addView(k.row(k.button(0, "💧 Pipi", Kit.TONAL, () -> logPotty("pee")),
+                k.button(0, "💩 Caca", Kit.TONAL, () -> logPotty("poop")),
+                k.button(R.drawable.ic_stop, "Fin", Kit.PRIMARY, () -> { Pet now = current(); if (now != null && now.walkActive) endWalkSheet(now); })), Kit.fill());
+        bottom.addView(panel, Kit.fill());
+        FrameLayout.LayoutParams bp = new FrameLayout.LayoutParams(Kit.FILL, Kit.WRAP, Gravity.BOTTOM);
+        bp.setMargins(k.dp(12), 0, k.dp(12), k.dp(12));
+        root.addView(bottom, bp);
+
+        bigMap.fullScreen(k.dp(80), k.dp(132), null);
+        d.setContentView(root);
+        Window w = d.getWindow();
+        if (w != null) {
+            w.setLayout(WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT);
+            w.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+            k.edgeToEdge(w, root);
+        }
+        d.setOnDismissListener(x -> { mapDialog = null; bigMap = null; });
+        mapDialog = d;
+        d.show();
+        updateMaps();
+        loadLiveTrack();
+    }
+
+    private View floating(String label, Runnable action) {
+        TextView t = k.text(label, 14, k.text, true);
+        t.setGravity(Gravity.CENTER);
+        t.setMinHeight(k.dp(42));
+        t.setPadding(k.dp(16), 0, k.dp(16), 0);
+        t.setBackground(k.ripple(k.round(k.surface, 21), 21, k.text));
+        t.setElevation(k.dp(4));
+        k.tap(t, label, action);
+        LinearLayout.LayoutParams lp = Kit.wrap();
+        lp.leftMargin = k.dp(8);
+        lp.bottomMargin = k.dp(2);
+        t.setLayoutParams(lp);
+        return t;
     }
 
     private void endWalkSheet(Pet p) {
@@ -1509,10 +1813,8 @@ public class MainActivity extends Activity {
         EditText note = k.field(s.body, "Note (facultatif)", null, Sheet.LONG_TEXT);
         s.footer(k.button(0, "Continuer", Kit.TONAL, s.dialog::dismiss),
                 k.button(R.drawable.ic_stop, "Terminer", Kit.PRIMARY, () -> {
-                    try {
-                        callService("end_walk", new JSONObject().put("note", note.getText().toString().trim()), "Promenade terminée");
-                    } catch (Exception e) { toast(e.getMessage()); }
                     s.dialog.dismiss();
+                    endWalk(p, note.getText().toString().trim());
                 }));
         s.show();
     }
@@ -1524,7 +1826,10 @@ public class MainActivity extends Activity {
             Sheet.confirm(k, "pee".equals(type) ? "Noter un pipi ?" : "Noter un caca ?",
                     "Aucune promenade n'est en cours. Une promenade de " + p.name + " va démarrer, et le besoin y sera noté.",
                     "Démarrer et noter", false,
-                    () -> callService(p.id, "start_walk", new JSONObject(), "Promenade démarrée", () -> sendPotty(p.id, type)));
+                    () -> callService(p.id, "start_walk", new JSONObject(), "Promenade démarrée", () -> {
+                        walkStarted(p.id);
+                        sendPotty(p.id, type);
+                    }));
             return;
         }
         sendPotty(p.id, type);
@@ -1532,7 +1837,7 @@ public class MainActivity extends Activity {
 
     private void sendPotty(String petId, String type) {
         String label = "pee".equals(type) ? "Pipi enregistré" : "Caca enregistré";
-        withLocation(loc -> {
+        LocationCallback send = loc -> {
             try {
                 JSONObject data = new JSONObject().put("potty_type", type);
                 if (loc != null) {
@@ -1543,7 +1848,11 @@ public class MainActivity extends Activity {
                 }
                 callService(petId, "log_potty", data, label + (loc != null ? " 📍" : " (sans position du téléphone)"), null);
             } catch (Exception e) { toast(e.getMessage()); }
-        });
+        };
+        // Pendant le suivi, la position est déjà connue : pas d'attente du GPS.
+        Location now = petId.equals(WalkService.petId) ? WalkService.last : null;
+        if (now != null && System.currentTimeMillis() - now.getTime() < 30_000) send.done(now);
+        else withLocation(send);
     }
 
     /** Détail d'une promenade terminée (ou en cours si record est null), avec son plan. */
@@ -1585,12 +1894,7 @@ public class MainActivity extends Activity {
             ui.post(() -> {
                 if (!s.dialog.isShowing()) return;
                 if (track == null) { wait.setText("Trajet indisponible pour le moment"); return; }
-                List<RouteMap.Pin> pins = new ArrayList<>();
-                JSONArray potty = track.optJSONArray("potty_events");
-                for (int i = 0; potty != null && i < potty.length(); i++) {
-                    JSONObject e = potty.optJSONObject(i);
-                    if (e != null) pins.add(new RouteMap.Pin(e.optDouble("latitude"), e.optDouble("longitude"), "poop".equals(e.optString("type")) ? "💩" : "💧"));
-                }
+                List<RouteMap.Pin> pins = pottyPins(track);
                 RouteMap map = new RouteMap(k, track.optJSONArray("track"), pins, 240, prefs.getBoolean("map_tiles", true));
                 if (map.isEmpty()) { wait.setText("Aucune position GPS pour cette promenade"); return; }
                 holder.removeAllViews();
@@ -1939,9 +2243,8 @@ public class MainActivity extends Activity {
     public void onRequestPermissionsResult(int code, String[] permissions, int[] results) {
         super.onRequestPermissionsResult(code, permissions, results);
         if (code != REQ_LOCATION) return;
-        boolean granted = false;
-        for (int r : results) granted |= r == PackageManager.PERMISSION_GRANTED;
-        if (!granted) prefs.edit().putBoolean("location_refused", true).apply();
+        boolean granted = WalkService.allowed(this);
+        if (!granted && results.length > 0) prefs.edit().putBoolean("location_refused", true).apply();
         Runnable action = pendingLocationAction;
         pendingLocationAction = null;
         if (action != null) action.run();
