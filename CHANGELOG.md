@@ -1,5 +1,16 @@
 # Journal des versions
 
+## 0.14.0 — application Android 2.4
+
+- **Son et lumière du collier dans l'appli** : boutons **Faire sonner** et **Lumière** sur la carte plein écran, pendant une promenade ou non, et sur la carte de l'accueil. Ils apparaissent quand un collier Tractive Plus est relié à l'animal.
+- **Batterie du collier dans la bulle de l'animal**, sur la carte plein écran : verte, orange à 35 % et moins, rouge à 15 % et moins.
+- **Écran « Retrouver »** : une flèche vers l'animal, la distance en grand, le son, la lumière et le suivi en direct du collier.
+- **Alerte d'éloignement** : pendant une promenade suivie par le téléphone, il vibre quand l'animal est à plus de 50, 100 ou 200 m. Réglée sur 100 m au départ, elle se change ou se coupe dans les réglages de l'appli.
+- **Lumière automatique la nuit** : pendant une promenade après le coucher du soleil, le collier s'éclaire quand l'animal est dans une zone de Home Assistant autre que la maison, et s'éteint quand il en sort ou à la fin. Se désactive dans les options.
+- **Collier presque vide** : l'appli prévient avant de démarrer une promenade à 20 % de batterie ou moins.
+- **Bouton « Sonner » dans la notification** de promenade, sans ouvrir l'appli.
+- Nouvelle action `pet_manager.set_collar`, pour le son, la lumière et le suivi en direct du collier.
+
 ## 0.13.1
 
 - **Home Assistant 2027** : la recherche du collier Tractive n'utilise plus une fonction que Home Assistant retire en 2027.8.

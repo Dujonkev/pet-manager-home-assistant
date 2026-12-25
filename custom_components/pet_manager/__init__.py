@@ -32,6 +32,7 @@ from homeassistant.helpers.event import (
     async_track_time_interval,
     async_track_time_change,
 )
+from homeassistant.helpers.sun import is_up
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
@@ -40,6 +41,7 @@ from .const import (
     CONF_TRACKER,
     CONF_TRACKER_BATTERY,
     CONF_TRACTIVE_DEVICE,
+    CONF_TRACTIVE_LIGHT,
     CONF_TRACTIVE_LIVE,
     CONF_WALK_LOCATION,
     DOMAIN,
@@ -63,7 +65,14 @@ from .repairs import (
     async_clear_linked_entity_issues,
     async_schedule_linked_entity_check,
 )
-from .tractive import TRACTIVE_PLUS, async_linked_options, async_tractive_entities
+from .tractive import (
+    COLLAR_CONTROLS,
+    TRACTIVE_PLUS,
+    async_collar_states,
+    async_collar_switch,
+    async_linked_options,
+    async_tractive_entities,
+)
 
 __all__ = [
     "PetManagerConfigEntry",
@@ -85,6 +94,8 @@ TRACK_SAVE_DELAY_S = 10.0
 PHONE_PRIORITY = timedelta(minutes=3)
 # Tractive Plus polls every 2 minutes: refresh it more often during a walk.
 COLLAR_REFRESH = timedelta(seconds=30)
+# The pet must be this far outside a zone before its light goes off: GPS positions wobble.
+ZONE_EXIT_MARGIN_M = 25
 
 SERVICES = (
     "log_weight",
@@ -96,6 +107,7 @@ SERVICES = (
     "add_walk_points",
     "log_potty",
     "end_walk",
+    "set_collar",
     "edit_event",
     "delete_event",
     "update_profile",
@@ -111,9 +123,9 @@ def _read_manifest_version() -> str:
     manifest_path = Path(__file__).parent / "manifest.json"
     try:
         data = json.loads(manifest_path.read_text(encoding="utf-8"))
-        return str(data.get("version", "0.13.1"))
+        return str(data.get("version", "0.14.0"))
     except (OSError, ValueError):
-        return "0.13.1"
+        return "0.14.0"
 
 
 def _delete_photo_file(www_path: str, pet_id: str) -> None:
@@ -235,10 +247,12 @@ def _start_walk_tracking(hass: HomeAssistant, pet: PetRuntimeData) -> None:
 
     for entity_id in entities:
         _add(entity_id, hass.states.get(entity_id))
+    _update_walk_light(hass, pet)
 
     async def _changed(event: Event[EventStateChangedData]) -> None:
         async with pet.lock:
-            if _add(event.data["entity_id"], event.data["new_state"]):
+            changed = _add(event.data["entity_id"], event.data["new_state"])
+            if _update_walk_light(hass, pet) or changed:
                 _schedule_delayed_save_unlocked(hass, pet)
 
     pet.track_unsub = async_track_state_change_event(hass, entities, _changed)
@@ -254,8 +268,8 @@ def _start_walk_tracking(hass: HomeAssistant, pet: PetRuntimeData) -> None:
         pet.refresh_unsub = async_track_time_interval(hass, _refresh, COLLAR_REFRESH)
 
 
-async def _async_live_tracking(hass: HomeAssistant, entity_id: str, enabled: bool) -> None:
-    """Switch the live mode of the collar. A Tractive outage must never block a walk."""
+async def _async_switch_collar(hass: HomeAssistant, entity_id: str, enabled: bool) -> None:
+    """Switch a control of the collar. A Tractive outage must never block a walk."""
     try:
         await hass.services.async_call(
             "switch",
@@ -264,7 +278,52 @@ async def _async_live_tracking(hass: HomeAssistant, entity_id: str, enabled: boo
             blocking=True,
         )
     except Exception as err:
-        _LOGGER.warning("Live tracking of %s could not be changed: %s", entity_id, err)
+        _LOGGER.warning("Collar control %s could not be changed: %s", entity_id, err)
+
+
+def _in_known_zone(hass: HomeAssistant, pet: PetRuntimeData, inside: bool) -> bool:
+    """Tell if the collar is in a Home Assistant zone other than home."""
+    position = _coordinates(hass.states.get(_pet_entity(hass, pet) or ""))
+    if position is None:
+        return False
+    found = False
+    for zone in _map_zones(hass):
+        gap = haversine_m(position[0], position[1], zone["latitude"], zone["longitude"])
+        if zone["home"] and gap <= zone["radius"]:
+            return False
+        if not zone["home"] and gap <= zone["radius"] + (ZONE_EXIT_MARGIN_M if inside else 0):
+            found = True
+    return found
+
+
+def _update_walk_light(hass: HomeAssistant, pet: PetRuntimeData) -> bool:
+    """Light the collar at night while the pet walks in a known zone. Return True if changed.
+
+    Only a light turned on here is turned off here, and only entering or leaving counts:
+    a light switched by hand in the meantime is left alone.
+    """
+    walk = pet.active_walk
+    options = pet.entry.options
+    if walk is None or not options.get(CONF_TRACTIVE_LIGHT, True):
+        return False
+    device_id = options.get(CONF_TRACTIVE_DEVICE)
+    if not device_id:
+        return False
+    inside = bool(walk.get("_light_zone"))
+    wanted = not is_up(hass) and _in_known_zone(hass, pet, inside)
+    if wanted == inside:
+        return False
+    if wanted:
+        entity_id = async_collar_switch(hass, device_id, "led")
+        if entity_id is None:
+            return False  # collar out of reach: try again at its next position
+        if not async_collar_states(hass, device_id).get("led"):
+            walk["_light_switch"] = entity_id
+            hass.async_create_task(_async_switch_collar(hass, entity_id, True))
+    elif lit := walk.pop("_light_switch", None):
+        hass.async_create_task(_async_switch_collar(hass, lit, False))
+    walk["_light_zone"] = wanted
+    return True
 
 
 def _live_switch_to_enable(hass: HomeAssistant, pet: PetRuntimeData) -> str | None:
@@ -296,6 +355,11 @@ def _pet_position(hass: HomeAssistant, pet: PetRuntimeData) -> dict[str, Any] | 
         if battery is not None and battery.state not in (STATE_UNKNOWN, STATE_UNAVAILABLE)
         else None,
     }
+
+
+def _collar_controls(hass: HomeAssistant, pet: PetRuntimeData) -> dict[str, bool | None]:
+    """Buzzer, led and live tracking of the linked collar, for the app buttons."""
+    return async_collar_states(hass, pet.entry.options.get(CONF_TRACTIVE_DEVICE))
 
 
 def _map_zones(hass: HomeAssistant) -> list[dict[str, Any]]:
@@ -723,7 +787,7 @@ def _register_services(hass: HomeAssistant) -> None:
                 pet.active_walk["_live_switch"] = live
             await _async_save_unlocked(hass, pet)
         if live:
-            hass.async_create_task(_async_live_tracking(hass, live, True))
+            hass.async_create_task(_async_switch_collar(hass, live, True))
 
     async def add_walk_points(call: ServiceCall) -> None:
         """Add positions recorded by a phone to the active walk, in the order they were taken."""
@@ -846,7 +910,9 @@ def _register_services(hass: HomeAssistant) -> None:
             pet.active_walk = None
             await _async_save_unlocked(hass, pet)
         if walk.get("_live_switch"):
-            hass.async_create_task(_async_live_tracking(hass, walk["_live_switch"], False))
+            hass.async_create_task(_async_switch_collar(hass, walk["_live_switch"], False))
+        if walk.get("_light_switch"):
+            hass.async_create_task(_async_switch_collar(hass, walk["_light_switch"], False))
 
     async def get_events(call: ServiceCall) -> dict[str, Any]:
         """Return pet journal entries from newest to oldest without GPS tracks."""
@@ -858,6 +924,32 @@ def _register_services(hass: HomeAssistant) -> None:
             "total": len(matching),
             "events": [strip_track(r) for r in matching[: call.data["limit"]]],
         }
+
+    async def set_collar(call: ServiceCall) -> None:
+        """Turn the buzzer, the led or the live tracking of the linked collar on or off."""
+        pet = _get_pet(hass, call.data["pet_id"])
+        device_id = pet.entry.options.get(CONF_TRACTIVE_DEVICE)
+        wanted: dict[str, bool] = {}
+        for control in COLLAR_CONTROLS:
+            if control not in call.data:
+                continue
+            entity_id = async_collar_switch(hass, device_id, control)
+            if entity_id is None:
+                raise ServiceValidationError(
+                    translation_domain=DOMAIN,
+                    translation_key="collar_unavailable",
+                )
+            wanted[entity_id] = call.data[control]
+        if "led" in call.data and pet.active_walk:
+            pet.active_walk.pop("_light_switch", None)  # switched by hand: no longer automatic
+        for entity_id, enabled in wanted.items():
+            await hass.services.async_call(
+                "switch",
+                "turn_on" if enabled else "turn_off",
+                {"entity_id": entity_id},
+                blocking=True,
+                context=call.context,
+            )
 
     async def get_walk_track(call: ServiceCall) -> dict[str, Any]:
         """Return GPS polyline and geolocated potty points for a walk."""
@@ -910,6 +1002,7 @@ def _register_services(hass: HomeAssistant) -> None:
             "track": list(walk.get("track", [])),
             "pet_track": list(walk.get("pet_track", [])),
             "pet_position": _pet_position(hass, pet) if active else None,
+            "collar": _collar_controls(hass, pet) if active else {},
             "potty_events": potty_events,
         }
 
@@ -920,6 +1013,7 @@ def _register_services(hass: HomeAssistant) -> None:
                 {
                     "pet_id": entry.data["pet_id"],
                     "position": _pet_position(hass, entry.runtime_data),
+                    "collar": _collar_controls(hass, entry.runtime_data),
                 }
                 for entry in hass.config_entries.async_loaded_entries(DOMAIN)
             ],
@@ -1022,6 +1116,15 @@ def _register_services(hass: HomeAssistant) -> None:
                 vol.Optional("note", default=""): cv.string,
             }
         ),
+        "set_collar": vol.All(
+            vol.Schema(
+                {
+                    vol.Required("pet_id"): cv.string,
+                    **{vol.Optional(control): cv.boolean for control in COLLAR_CONTROLS},
+                }
+            ),
+            cv.has_at_least_one_key(*COLLAR_CONTROLS),
+        ),
         "edit_event": vol.Schema(
             {
                 vol.Required("pet_id"): cv.string,
@@ -1068,6 +1171,7 @@ def _register_services(hass: HomeAssistant) -> None:
         "add_walk_points": add_walk_points,
         "log_potty": log_potty,
         "end_walk": end_walk,
+        "set_collar": set_collar,
         "edit_event": edit_event,
         "delete_event": delete_event,
         "update_profile": update_profile,

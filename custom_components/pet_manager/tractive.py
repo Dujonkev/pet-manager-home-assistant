@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import Any
 
 from homeassistant.config_entries import ConfigEntry
+from homeassistant.const import STATE_UNAVAILABLE
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import device_registry as dr, entity_registry as er
 
@@ -17,6 +18,13 @@ from .const import (
 
 TRACTIVE_PLUS = "tractive_plus"
 TRACTIVE = "tractive"
+
+# Collar control -> key of its switch in Tractive Plus and in the official integration.
+COLLAR_CONTROLS = {
+    "buzzer": ("buzzer_control", "buzzer"),
+    "led": ("led_control", "led"),
+    "live": ("live_tracking", "live_tracking"),
+}
 
 
 def _devices_by_identifier(
@@ -33,6 +41,9 @@ def _devices_by_identifier(
 @callback
 def async_tractive_entities(hass: HomeAssistant, device_id: str | None) -> dict[str, str]:
     """Return the collar entities (position, battery, activity, live) of a Tractive Plus device.
+
+    The buzzer, led and live switches exist in both integrations: `<control>_plus` and
+    `<control>_official` are returned apart, because each one has its own strength.
 
     Both integrations use the same tracker id. The official one pushes positions in real
     time, so its `device_tracker` comes first; Tractive Plus only has one in standalone mode.
@@ -62,8 +73,10 @@ def async_tractive_entities(hass: HomeAssistant, device_id: str | None) -> dict[
                 official["position"] = entity.entity_id
             elif entity.domain == "sensor" and entity.unique_id.endswith("battery_level"):
                 official["battery"] = entity.entity_id
-            elif entity.domain == "switch" and entity.unique_id.endswith("live_tracking"):
-                official["live"] = entity.entity_id
+            elif entity.domain == "switch":
+                for control, (_, key) in COLLAR_CONTROLS.items():
+                    if entity.unique_id.endswith(f"_{key}"):
+                        official[control] = entity.entity_id
 
     activity = next(
         (
@@ -81,7 +94,43 @@ def async_tractive_entities(hass: HomeAssistant, device_id: str | None) -> dict[
         "activity": activity,
         "live": plus.get(("switch", f"{tracker_id}_plus_live_tracking")) or official.get("live"),
     }
+    for control, (key, _) in COLLAR_CONTROLS.items():
+        found[f"{control}_plus"] = plus.get(("switch", f"{tracker_id}_plus_{key}"))
+        found[f"{control}_official"] = official.get(control)
     return {key: value for key, value in found.items() if value}
+
+
+@callback
+def async_collar_states(hass: HomeAssistant, device_id: str | None) -> dict[str, bool | None]:
+    """Return the controls of the collar: True, False, or None when the state is unknown.
+
+    The official integration is told by the collar when they change (the buzzer stops on its
+    own, for example), so its state comes first. A control without any switch is left out.
+    """
+    found = async_tractive_entities(hass, device_id)
+    states: dict[str, bool | None] = {}
+    for control in COLLAR_CONTROLS:
+        entities = [found.get(f"{control}_official"), found.get(f"{control}_plus")]
+        if not any(entities):
+            continue
+        known = [state.state for e in entities if e and (state := hass.states.get(e))]
+        states[control] = next((value == "on" for value in known if value in ("on", "off")), None)
+    return states
+
+
+@callback
+def async_collar_switch(hass: HomeAssistant, device_id: str | None, control: str) -> str | None:
+    """Return the available switch of a collar control.
+
+    Tractive Plus comes first: it reports a refused command, the official one only logs it.
+    """
+    found = async_tractive_entities(hass, device_id)
+    for source in ("plus", "official"):
+        entity_id = found.get(f"{control}_{source}")
+        state = hass.states.get(entity_id) if entity_id else None
+        if state is not None and state.state != STATE_UNAVAILABLE:
+            return entity_id
+    return None
 
 
 @callback

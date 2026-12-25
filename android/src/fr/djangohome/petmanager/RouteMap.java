@@ -89,6 +89,7 @@ final class RouteMap extends View {
     private float meAccuracy;
     private String petLabel = "🐾";
     private Bitmap petPhoto;
+    private int battery = -1;
     private boolean live, whole, fullScreen, frameMe = true;
     private boolean manual;
     private double camX, camY, camWorld, drawnWorld;
@@ -120,6 +121,20 @@ final class RouteMap extends View {
 
     /** Hors promenade, la carte se cadre sur l'animal : le téléphone peut être loin. */
     void frameMe(boolean frame) { frameMe = frame; }
+
+    /** Batterie du collier en %, affichée sur la bulle de l'animal ; -1 si inconnue. */
+    void setBattery(int percent) {
+        if (battery == percent) return;
+        battery = percent;
+        invalidate();
+    }
+
+    /** Hauteur prise en bas par les panneaux posés sur la carte. */
+    void bottomSpace(float bottom) {
+        if (padBottom == bottom) return;
+        padBottom = bottom;
+        invalidate();
+    }
 
     void setBackgroundLayer(int layer) {
         if (background == layer) return;
@@ -388,7 +403,7 @@ final class RouteMap extends View {
         List<RectF> taken = new ArrayList<>();
         if (pet != null) {
             float px = (float) (worldX(pet[1]) * world - ox), py = (float) (worldY(pet[0]) * world - oy), b = k.dp(fullScreen ? 24 : 19);
-            taken.add(new RectF(px - b, py - 2 * b - k.dp(9), px + b, py));
+            taken.add(new RectF(px - b, py - 2 * b - k.dp(battery >= 0 ? 23 : 9), px + b, py));
         }
         p.setStyle(Paint.Style.FILL);
         p.setTextAlign(Paint.Align.CENTER);
@@ -463,6 +478,34 @@ final class RouteMap extends View {
             p.setTextSize(r);
             c.drawText(petLabel, x, cy - (p.ascent() + p.descent()) / 2, p);
         }
+        if (battery >= 0) drawBattery(c, x, cy - r - k.dp(3));
+    }
+
+    /** Étiquette « 95 % » avec une petite pile, à cheval sur le haut de la bulle. */
+    private void drawBattery(Canvas c, float x, float y) {
+        int color = battery <= 15 ? k.bad : battery <= 35 ? k.warn : k.good;
+        String label = battery + " %";
+        p.setTextSize(k.dp(12));
+        p.setFakeBoldText(true);
+        p.setTextAlign(Paint.Align.LEFT);
+        float cell = k.dp(16), h = k.dp(10), gap = k.dp(5), wide = cell + gap + p.measureText(label);
+        float left = x - wide / 2, half = k.dp(10.5f);
+        RectF box = new RectF(left - k.dp(8), y - half, left + wide + k.dp(8), y + half);
+        p.setStyle(Paint.Style.FILL);
+        p.setColor(k.surface);
+        c.drawRoundRect(box, half, half, p);
+        p.setStyle(Paint.Style.STROKE);
+        p.setStrokeWidth(k.dp(1.5f));
+        p.setColor(color);
+        c.drawRoundRect(box, half, half, p);
+        c.drawRoundRect(new RectF(left, y - h / 2, left + cell - k.dp(2), y + h / 2), k.dp(2), k.dp(2), p);
+        p.setStyle(Paint.Style.FILL);
+        c.drawRect(left + cell - k.dp(1), y - k.dp(2), left + cell + k.dp(1), y + k.dp(2), p);
+        float full = cell - k.dp(6);
+        c.drawRect(left + k.dp(2), y - h / 2 + k.dp(2), left + k.dp(2) + Math.max(k.dp(1), full * Math.min(battery, 100) / 100f), y + h / 2 - k.dp(2), p);
+        p.setColor(k.text);
+        c.drawText(label, left + cell + gap, y - (p.ascent() + p.descent()) / 2, p);
+        p.setFakeBoldText(false);
     }
 
     private void dot(Canvas c, double[] pt, double world, double ox, double oy, int color) {

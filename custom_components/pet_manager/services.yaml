@@ -298,6 +298,22 @@ get_walk_track:
       selector:
         text:
 
+set_collar:
+  fields:
+    pet_id:
+      required: true
+      selector:
+        text:
+    buzzer:
+      selector:
+        boolean:
+    led:
+      selector:
+        boolean:
+    live:
+      selector:
+        boolean:
+
 get_map:
 
 export_summary:
