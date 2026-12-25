@@ -9,6 +9,7 @@ from typing import Any
 import voluptuous as vol
 
 from homeassistant import config_entries
+from homeassistant.core import callback
 from homeassistant.helpers import selector
 
 from .const import (
@@ -52,6 +53,28 @@ class PetManagerConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
     """Handle a config flow for Pet Manager."""
 
     VERSION = 1
+
+    @callback
+    def _async_save_and_abort(
+        self,
+        entry: config_entries.ConfigEntry,
+        reason: str = "reconfigure_successful",
+        *,
+        data_updates: Mapping[str, Any] | None = None,
+        **changes: Any,
+    ) -> config_entries.ConfigFlowResult:
+        """Enregistre les réglages, recharge une seule fois et termine.
+
+        L'écouteur de mise à jour recharge déjà l'intégration : on ne le fait nous-mêmes
+        que s'il n'est pas là (entrée en erreur) ou si rien n'a changé.
+        """
+        if data_updates is not None:
+            changes["data"] = {**entry.data, **data_updates}
+        listening = bool(entry.update_listeners)
+        changed = self.hass.config_entries.async_update_entry(entry, **changes)
+        if not (changed and listening):
+            self.hass.config_entries.async_schedule_reload(entry.entry_id)
+        return self.async_abort(reason=reason)
 
     async def async_step_user(
         self, user_input: dict[str, Any] | None = None
@@ -118,7 +141,7 @@ class PetManagerConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 updated.pop(CONF_PHOTO, None)
 
             if not errors:
-                return self.async_update_reload_and_abort(
+                return self._async_save_and_abort(
                     entry,
                     data=updated,
                     title=updated.get(CONF_NAME, entry.title),

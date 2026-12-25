@@ -111,9 +111,9 @@ def _read_manifest_version() -> str:
     manifest_path = Path(__file__).parent / "manifest.json"
     try:
         data = json.loads(manifest_path.read_text(encoding="utf-8"))
-        return str(data.get("version", "0.13.0"))
+        return str(data.get("version", "0.13.1"))
     except (OSError, ValueError):
-        return "0.13.0"
+        return "0.13.1"
 
 
 def _delete_photo_file(www_path: str, pet_id: str) -> None:
