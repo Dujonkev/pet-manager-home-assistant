@@ -1,5 +1,10 @@
 # Journal des versions
 
+## 0.13.1
+
+- **Home Assistant 2027** : la recherche du collier Tractive n'utilise plus une fonction que Home Assistant retire en 2027.8.
+- **Reconfigurer** : l'intégration ne se recharge plus deux fois de suite après la modification.
+
 ## 0.13.0 — application Android 2.3
 
 - **Carte à tout moment dans l'appli** : l'accueil montre où est l'animal grâce à son collier, même sans promenade. Un appui l'ouvre en plein écran.

@@ -99,7 +99,7 @@ async def test_options_flow_loads_and_allows_clearing_entities(hass):
 
 
 @pytest.mark.asyncio
-async def test_reconfigure_flow_updates_pet_profile(hass):
+async def test_reconfigure_flow_updates_pet_profile(hass, monkeypatch):
     entry = await setup_pet(hass, extra_data={"breed": "Beagle"})
     result = await hass.config_entries.flow.async_init(
         DOMAIN, context={"source": "reconfigure", "entry_id": entry.entry_id}
@@ -107,6 +107,8 @@ async def test_reconfigure_flow_updates_pet_profile(hass):
     assert result["type"] == "form"
     assert result["step_id"] == "reconfigure"
 
+    reload = AsyncMock(wraps=hass.config_entries.async_reload)
+    monkeypatch.setattr(hass.config_entries, "async_reload", reload)
     updated = await hass.config_entries.flow.async_configure(
         result["flow_id"],
         user_input={
@@ -119,6 +121,8 @@ async def test_reconfigure_flow_updates_pet_profile(hass):
     )
     assert updated["type"] == "abort"
     assert updated["reason"] == "reconfigure_successful"
+    await hass.async_block_till_done()
+    assert reload.await_count == 1
     assert entry.data["name"] == "Maxou"
     assert entry.data["breed"] == "Labrador"
 

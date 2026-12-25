@@ -19,6 +19,17 @@ TRACTIVE_PLUS = "tractive_plus"
 TRACTIVE = "tractive"
 
 
+def _devices_by_identifier(
+    dev_reg: dr.DeviceRegistry, identifier: tuple[str, str]
+) -> list[dr.DeviceEntry]:
+    """Return the devices with this identifier, whichever config entry owns them."""
+    if hasattr(dev_reg, "async_get_devices"):
+        return dev_reg.async_get_devices(identifiers={identifier})
+    # Older Home Assistant versions: an identifier belongs to a single device.
+    device = dev_reg.async_get_device(identifiers={identifier})
+    return [device] if device else []
+
+
 @callback
 def async_tractive_entities(hass: HomeAssistant, device_id: str | None) -> dict[str, str]:
     """Return the collar entities (position, battery, activity, live) of a Tractive Plus device.
@@ -43,8 +54,7 @@ def async_tractive_entities(hass: HomeAssistant, device_id: str | None) -> dict[
         if entity.platform == TRACTIVE_PLUS:
             plus[(entity.domain, entity.unique_id)] = entity.entity_id
     official: dict[str, str] = {}
-    official_device = dev_reg.async_get_device(identifiers={(TRACTIVE, tracker_id)})
-    if official_device is not None:
+    for official_device in _devices_by_identifier(dev_reg, (TRACTIVE, tracker_id)):
         for entity in er.async_entries_for_device(ent_reg, official_device.id):
             if entity.platform != TRACTIVE:
                 continue
