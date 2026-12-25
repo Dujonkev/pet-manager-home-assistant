@@ -137,12 +137,18 @@ public class MainActivity extends Activity {
     // Carte de la promenade en cours : petite sur l'accueil, grande en plein écran.
     private static final long TRACK_MS = 10_000;
     private RouteMap smallMap;
+    private TextView homePlace;
     private RouteMap bigMap;
     private Dialog mapDialog;
     private TextView mapTimer, mapDistance, mapStatus, mapGap;
     private JSONObject liveTrack;
     private String liveTrackPet;
     private boolean trackLoading = false;
+    // Position des colliers et zones, même hors promenade.
+    private static final long MAP_MS = 30_000;
+    private JSONObject mapData;
+    private boolean mapLoading = false, mapOutdated = false, mapWalk;
+    private long mapAt;
     private final List<Pet> pets = new ArrayList<>();
     private String lastSignature = "";
     private int tab = HOME;
@@ -297,7 +303,7 @@ public class MainActivity extends Activity {
             if (walkTimer != null && p != null && p.walkActive && p.walkStartedAt != null) {
                 walkTimer.setText(formatElapsed(p.walkStartedAt));
             }
-            if (mapDialog != null && p != null && p.walkStartedAt != null) mapTimer.setText(formatElapsed(p.walkStartedAt));
+            if (mapDialog != null && p != null && p.walkActive && p.walkStartedAt != null) mapTimer.setText(formatElapsed(p.walkStartedAt));
             ui.postDelayed(this, 1000);
         }
     };
@@ -306,6 +312,7 @@ public class MainActivity extends Activity {
         @Override public void run() {
             if (!resumed) return;
             loadLiveTrack();
+            loadMap(false);
             ui.postDelayed(this, TRACK_MS);
         }
     };
@@ -1152,6 +1159,10 @@ public class MainActivity extends Activity {
         // Un chat sans promenade : la carte passe après les saisies du quotidien.
         boolean walks = p.walkActive || !"cat".equals(p.species) || lastWalk(p) != null;
         if (walks && !p.walkActive) content.addView(walkCard(p), Kit.fill());
+        if (!p.walkActive && hasMap(p)) {
+            space(12);
+            content.addView(mapCard(p), Kit.fill());
+        }
 
         content.addView(k.section("Noter", null, null));
         content.addView(k.row(
@@ -1235,10 +1246,7 @@ public class MainActivity extends Activity {
             if ("poop".equals(e.optString("type"))) poop++;
         }
         LinearLayout c = k.heroCard();
-        if (smallMap == null) {
-            smallMap = new RouteMap(k, null, new ArrayList<>(), 210, prefs.getBoolean("map_tiles", true));
-            k.tap(smallMap, "Ouvrir la carte en grand", this::showLiveMap);
-        } else if (smallMap.getParent() != null) ((ViewGroup) smallMap.getParent()).removeView(smallMap);
+        homeMap();
         LinearLayout head = k.horizontal();
         head.addView(k.text("Promenade en cours", 15, k.onHero, true), Kit.weight());
         TextView from = k.text("depuis " + time(p.walkStartedAt), 13.5f, Kit.alpha(k.onHero, 0xD9), false);
@@ -1267,6 +1275,36 @@ public class MainActivity extends Activity {
         k.space(c, 8);
         c.addView(k.row(k.button(R.drawable.ic_map, "Grande carte", Kit.HERO_TONAL, this::showLiveMap),
                 k.button(R.drawable.ic_stop, "Terminer", Kit.HERO_TONAL, () -> endWalkSheet(p))), Kit.fill());
+        return c;
+    }
+
+    /** Petite carte de l'accueil : la même pendant et hors promenade. */
+    private RouteMap homeMap() {
+        if (smallMap == null) {
+            smallMap = new RouteMap(k, null, new ArrayList<>(), 210, layer());
+            k.tap(smallMap, "Ouvrir la carte en grand", this::showLiveMap);
+        } else if (smallMap.getParent() != null) ((ViewGroup) smallMap.getParent()).removeView(smallMap);
+        return smallMap;
+    }
+
+    private boolean hasMap(Pet p) { return position(p) != null || mapOutdated && !"cat".equals(p.species); }
+
+    /** Où est l'animal, en dehors des promenades. */
+    private View mapCard(Pet p) {
+        LinearLayout c = k.card();
+        LinearLayout head = k.horizontal();
+        head.addView(k.badge(R.drawable.ic_location_on, k.accent));
+        LinearLayout col = k.vertical();
+        col.setPadding(k.dp(14), 0, 0, 0);
+        col.addView(k.text("Carte", 17, k.text, true));
+        JSONObject at = position(p);
+        homePlace = k.text(at == null ? "Position : mets à jour Pet Manager (0.13.0) dans Home Assistant" : place(at) + " · " + ago(at.optString("updated_at")), 13.5f, k.muted, false);
+        col.addView(homePlace);
+        head.addView(col, Kit.weight());
+        c.addView(head);
+        k.space(c, 14);
+        c.addView(homeMap(), Kit.fill());
+        updateMaps();
         return c;
     }
 
@@ -1610,7 +1648,7 @@ public class MainActivity extends Activity {
             }
         }
         Pet p = current();
-        if (mapDialog != null && (p == null || !p.walkActive)) mapDialog.dismiss();
+        if (mapDialog != null && (p == null || p.walkActive != mapWalk)) mapDialog.dismiss();
         loadLiveTrack();
     }
 
@@ -1661,27 +1699,141 @@ public class MainActivity extends Activity {
         });
     }
 
+    /** Colliers et zones. Une intégration plus ancienne ne donne que les zones. */
+    private void loadMap(boolean now) {
+        long wait = mapDialog != null && !mapWalk ? TRACK_MS : MAP_MS;
+        if (mapLoading || !resumed || io.isShutdown() || url().isEmpty() || token().isEmpty() || tab != HOME && mapDialog == null
+                || !now && System.currentTimeMillis() - mapAt < wait - 500) return;
+        mapLoading = true;
+        mapAt = System.currentTimeMillis();
+        io.execute(() -> {
+            JSONObject got = null;
+            boolean old = false;
+            try {
+                got = new JSONObject(http("POST", "/api/services/pet_manager/get_map?return_response", new JSONObject())).optJSONObject("service_response");
+            } catch (HttpException e) {
+                old = e.code == 400 || e.code == 404;
+            } catch (Exception e) { Log.w(TAG, "Carte indisponible : " + e.getMessage()); }
+            if (old) {
+                try { got = zonesOnly(new JSONArray(http("GET", "/api/states", null))); }
+                catch (Exception e) { Log.w(TAG, "Zones indisponibles : " + e.getMessage()); }
+            }
+            JSONObject result = got;
+            boolean outdated = old;
+            ui.post(() -> {
+                mapLoading = false;
+                if (isDestroyed() || result == null) return;
+                Pet p = current();
+                boolean before = p != null && hasMap(p);
+                mapData = result;
+                mapOutdated = outdated;
+                // Version trop ancienne : les zones bougent rarement, inutile de tout relire souvent.
+                if (outdated) mapAt = System.currentTimeMillis() + 10 * 60_000;
+                if (p != null && tab == HOME && before != hasMap(p)) render(true);
+                updateMaps();
+            });
+        });
+    }
+
+    private static JSONObject zonesOnly(JSONArray states) throws Exception {
+        JSONArray zones = new JSONArray();
+        for (int i = 0; i < states.length(); i++) {
+            JSONObject s = states.optJSONObject(i), a = s == null ? null : s.optJSONObject("attributes");
+            if (a == null || !s.optString("entity_id").startsWith("zone.") || !a.has("latitude")) continue;
+            zones.put(new JSONObject().put("name", a.optString("friendly_name")).put("latitude", a.optDouble("latitude"))
+                    .put("longitude", a.optDouble("longitude")).put("radius", a.optDouble("radius", 0)).put("home", "zone.home".equals(s.optString("entity_id"))));
+        }
+        return new JSONObject().put("pets", new JSONArray()).put("zones", zones);
+    }
+
+    /** Dernière position connue du collier, ou null. */
+    private JSONObject position(Pet p) {
+        JSONArray list = mapData == null ? null : mapData.optJSONArray("pets");
+        for (int i = 0; list != null && i < list.length(); i++) {
+            JSONObject o = list.optJSONObject(i);
+            if (o != null && p.id.equals(o.optString("pet_id"))) return o.optJSONObject("position");
+        }
+        return null;
+    }
+
+    private List<RouteMap.Zone> zones() {
+        List<RouteMap.Zone> out = new ArrayList<>();
+        JSONArray list = mapData == null ? null : mapData.optJSONArray("zones");
+        for (int i = 0; list != null && i < list.length(); i++) {
+            JSONObject z = list.optJSONObject(i);
+            if (z != null) out.add(new RouteMap.Zone(z.optDouble("latitude"), z.optDouble("longitude"), z.optDouble("radius", 0), z.optString("name").trim(), z.optBoolean("home")));
+        }
+        return out;
+    }
+
+    private List<RouteMap.Zone> shownZones() { return prefs.getBoolean("map_zones", true) ? zones() : new ArrayList<>(); }
+
+    private int layer() {
+        return !prefs.getBoolean("map_tiles", true) ? RouteMap.NONE : prefs.getBoolean("map_satellite", false) ? RouteMap.SATELLITE : RouteMap.STREETS;
+    }
+
+    /** « Dans la zone Maison », ou la zone la plus proche. */
+    private String place(JSONObject at) {
+        RouteMap.Zone in = null, near = null;
+        float gap = Float.MAX_VALUE;
+        float[] d = new float[1];
+        for (RouteMap.Zone z : zones()) {
+            Location.distanceBetween(at.optDouble("latitude"), at.optDouble("longitude"), z.lat, z.lon, d);
+            if (d[0] <= z.radius && (in == null || z.radius < in.radius)) in = z;
+            if (d[0] - z.radius < gap) { gap = (float) (d[0] - z.radius); near = z; }
+        }
+        return in != null ? "Dans la zone " + in.name : near == null ? "Position du collier" : "Hors zone, à " + formatDistance(gap) + " de " + near.name;
+    }
+
+    /** Dernière position déjà connue d'Android : aucun relevé n'est lancé hors promenade. */
+    private Location knownLocation() {
+        boolean fine = checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED;
+        if (!fine && checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) != PackageManager.PERMISSION_GRANTED) return null;
+        LocationManager lm = (LocationManager) getSystemService(LOCATION_SERVICE);
+        Location best = null;
+        for (String name : lm.getProviders(true)) {
+            if (!fine && LocationManager.GPS_PROVIDER.equals(name)) continue;
+            Location l;
+            try { l = lm.getLastKnownLocation(name); } catch (SecurityException e) { continue; }
+            if (l != null && System.currentTimeMillis() - l.getTime() < 15 * 60_000 && (best == null || l.getTime() > best.getTime())) best = l;
+        }
+        return best;
+    }
+
     private void updateMaps() {
         Pet p = current();
-        if (p == null || !p.walkActive) return;
-        JSONObject t = p.id.equals(liveTrackPet) ? liveTrack : null;
+        if (p == null) return;
+        boolean walk = p.walkActive;
+        JSONObject t = walk && p.id.equals(liveTrackPet) ? liveTrack : null;
         boolean here = p.id.equals(WalkService.petId);
-        Location loc = here ? WalkService.last : null;
+        Location loc = here ? WalkService.last : !walk && mapDialog != null ? knownLocation() : null;
         double[] me = loc == null ? null : new double[]{loc.getLatitude(), loc.getLongitude()};
         // Le téléphone connaît tout le trajet s'il a suivi depuis le départ ; sinon Home Assistant.
         JSONArray track = here && WalkService.complete ? WalkService.trail() : t == null ? null : t.optJSONArray("track");
         JSONObject collar = t == null ? null : t.optJSONObject("pet_position");
+        if (collar == null) collar = position(p);
+        float around = collar == null || collar.isNull("gps_accuracy") ? 0 : (float) collar.optDouble("gps_accuracy", 0);
+        List<RouteMap.Zone> zones = shownZones();
         double[] pet = collar == null ? null : new double[]{collar.optDouble("latitude"), collar.optDouble("longitude")};
         List<RouteMap.Pin> pins = pottyPins(t);
         String u = photoUrl(p);
         for (RouteMap m : new RouteMap[]{smallMap, bigMap}) {
-            if (m != null) m.live(track, pins, t == null ? null : t.optJSONArray("pet_track"), me,
-                    loc != null && loc.hasAccuracy() ? loc.getAccuracy() : 0, pet, emoji(p.species), u.isEmpty() ? null : photos.get(u));
+            if (m == null) continue;
+            m.frameMe(walk);
+            m.setBackgroundLayer(layer());
+            m.setZones(zones);
+            m.live(track, pins, t == null ? null : t.optJSONArray("pet_track"), me,
+                    loc != null && loc.hasAccuracy() ? loc.getAccuracy() : 0, pet, around, emoji(p.species), u.isEmpty() ? null : photos.get(u));
         }
+        if (!walk && homePlace != null && collar != null) homePlace.setText(place(collar) + " · " + ago(collar.optString("updated_at")));
         if (mapDialog == null) return;
+        if (!walk) {
+            mapStatus.setText(collar != null ? place(collar) : mapOutdated ? "Mets à jour Pet Manager (0.13.0) dans Home Assistant" : "Position du collier inconnue");
+        } else {
         mapDistance.setText(formatDistance(here && WalkService.complete ? length(track) : p.walkDistanceM));
         mapStatus.setText(me != null ? "Position du téléphone" + (loc.hasAccuracy() ? " à " + Math.round(loc.getAccuracy()) + " m près" : "")
                 : here ? "Recherche du GPS…" : WalkService.allowed(this) ? "Trajet suivi par Home Assistant" : "Position du téléphone non autorisée");
+        }
         if (pet == null) {
             mapGap.setVisibility(View.GONE);
             return;
@@ -1690,7 +1842,7 @@ public class MainActivity extends Activity {
         if (me != null) {
             float[] gap = new float[1];
             Location.distanceBetween(me[0], me[1], pet[0], pet[1], gap);
-            sb.append(" à ").append(formatDistance(gap[0]));
+            sb.append(" à ").append(formatDistance(gap[0])).append(walk ? "" : " de toi");
         }
         sb.append(" · collier ").append(ago(collar.optString("updated_at")));
         if (!collar.isNull("battery")) sb.append(" · 🔋 ").append(collar.optString("battery")).append(" %");
@@ -1719,14 +1871,15 @@ public class MainActivity extends Activity {
         return total;
     }
 
-    /** Carte plein écran : téléphone, collier, trajet, et les boutons de la promenade. */
+    /** Carte plein écran : collier et zones ; pendant une promenade, le trajet et ses boutons en plus. */
     private void showLiveMap() {
         Pet p = current();
-        if (p == null || !p.walkActive || mapDialog != null || isFinishing() || isDestroyed()) return;
+        if (p == null || mapDialog != null || isFinishing() || isDestroyed()) return;
+        mapWalk = p.walkActive;
         Dialog d = new Dialog(this, k.dark ? android.R.style.Theme_Material_NoActionBar : android.R.style.Theme_Material_Light_NoActionBar);
         FrameLayout root = new FrameLayout(this);
         root.setBackgroundColor(k.bg);
-        bigMap = new RouteMap(k, null, new ArrayList<>(), 0, prefs.getBoolean("map_tiles", true));
+        bigMap = new RouteMap(k, null, new ArrayList<>(), 0, layer());
         root.addView(bigMap, new FrameLayout.LayoutParams(Kit.FILL, Kit.FILL));
 
         LinearLayout top = k.horizontal();
@@ -1743,13 +1896,13 @@ public class MainActivity extends Activity {
         who.addView(mapStatus);
         top.addView(who, Kit.weight());
         LinearLayout figures = k.vertical();
-        mapTimer = k.digits(formatElapsed(p.walkStartedAt), 19, k.accent);
+        mapTimer = k.digits(mapWalk ? formatElapsed(p.walkStartedAt) : "", 19, k.accent);
         mapTimer.setGravity(Gravity.END);
         mapDistance = k.digits("", 13.5f, k.text);
         mapDistance.setGravity(Gravity.END);
         figures.addView(mapTimer);
         figures.addView(mapDistance);
-        top.addView(figures);
+        if (mapWalk) top.addView(figures);
         FrameLayout.LayoutParams tp = new FrameLayout.LayoutParams(Kit.FILL, Kit.WRAP, Gravity.TOP);
         tp.setMargins(k.dp(12), k.dp(10), k.dp(12), 0);
         root.addView(top, tp);
@@ -1757,7 +1910,24 @@ public class MainActivity extends Activity {
         LinearLayout bottom = k.vertical();
         LinearLayout views = k.horizontal();
         views.setGravity(Gravity.END);
-        views.addView(floating("Tout le trajet", () -> bigMap.recenter(true)));
+        LinearLayout layers = k.horizontal();
+        layers.setGravity(Gravity.END);
+        TextView[] chip = new TextView[2];
+        chip[0] = floating(layerLabel(), () -> {
+            prefs.edit().putBoolean("map_tiles", true).putBoolean("map_satellite", layer() != RouteMap.SATELLITE).apply();
+            chip[0].setText(layerLabel());
+            updateMaps();
+        });
+        chip[1] = floating(zonesLabel(), () -> {
+            prefs.edit().putBoolean("map_zones", !prefs.getBoolean("map_zones", true)).apply();
+            chip[1].setText(zonesLabel());
+            updateMaps();
+        });
+        layers.addView(chip[0]);
+        layers.addView(chip[1]);
+        bottom.addView(layers, Kit.fill());
+        k.space(bottom, 8);
+        views.addView(floating(mapWalk ? "Tout le trajet" : "Tout voir", () -> bigMap.recenter(true)));
         views.addView(floating("Recentrer", () -> bigMap.recenter(false)));
         bottom.addView(views, Kit.fill());
         k.space(bottom, 10);
@@ -1769,7 +1939,9 @@ public class MainActivity extends Activity {
         mapGap.setPadding(k.dp(4), 0, 0, k.dp(10));
         mapGap.setVisibility(View.GONE);
         panel.addView(mapGap);
-        panel.addView(k.row(k.button(0, "💧 Pipi", Kit.TONAL, () -> logPotty("pee")),
+        if (!mapWalk) {
+            if (p.hasWalkSensor) panel.addView(k.button(R.drawable.ic_play_arrow, "Démarrer la promenade", Kit.PRIMARY, () -> { d.dismiss(); startWalk(); }), Kit.fill());
+        } else panel.addView(k.row(k.button(0, "💧 Pipi", Kit.TONAL, () -> logPotty("pee")),
                 k.button(0, "💩 Caca", Kit.TONAL, () -> logPotty("poop")),
                 k.button(R.drawable.ic_stop, "Fin", Kit.PRIMARY, () -> { Pet now = current(); if (now != null && now.walkActive) endWalkSheet(now); })), Kit.fill());
         bottom.addView(panel, Kit.fill());
@@ -1790,9 +1962,14 @@ public class MainActivity extends Activity {
         d.show();
         updateMaps();
         loadLiveTrack();
+        loadMap(true);
     }
 
-    private View floating(String label, Runnable action) {
+    private String layerLabel() { return layer() == RouteMap.SATELLITE ? "🗺️ Plan" : "🛰️ Satellite"; }
+
+    private String zonesLabel() { return prefs.getBoolean("map_zones", true) ? "✓ Zones" : "Zones"; }
+
+    private TextView floating(String label, Runnable action) {
         TextView t = k.text(label, 14, k.text, true);
         t.setGravity(Gravity.CENTER);
         t.setMinHeight(k.dp(42));
@@ -1895,9 +2072,10 @@ public class MainActivity extends Activity {
                 if (!s.dialog.isShowing()) return;
                 if (track == null) { wait.setText("Trajet indisponible pour le moment"); return; }
                 List<RouteMap.Pin> pins = pottyPins(track);
-                RouteMap map = new RouteMap(k, track.optJSONArray("track"), pins, 240, prefs.getBoolean("map_tiles", true));
+                RouteMap map = new RouteMap(k, track.optJSONArray("track"), pins, 240, layer());
                 if (map.isEmpty()) { wait.setText("Aucune position GPS pour cette promenade"); return; }
                 holder.removeAllViews();
+                map.setZones(shownZones());
                 holder.addView(map, Kit.fill());
             });
         });
@@ -2130,13 +2308,13 @@ public class MainActivity extends Activity {
         String[] themes = {"auto", "light", "dark"};
         String before = prefs.getString("theme", "auto");
         int[] theme = {"light".equals(before) ? 1 : "dark".equals(before) ? 2 : 0};
-        int[] tiles = {prefs.getBoolean("map_tiles", true) ? 0 : 1};
+        int[] tiles = {layer() == RouteMap.STREETS ? 0 : layer() == RouteMap.SATELLITE ? 1 : 2};
         if (!firstRun) {
             s.body.addView(k.section("Apparence", null, null));
             s.body.addView(k.liveSegmented(new String[]{"Automatique", "Clair", "Sombre"}, theme[0], i -> theme[0] = i));
-            s.body.addView(k.section("Plan des promenades", null, null));
-            s.body.addView(k.liveSegmented(new String[]{"Avec les rues", "Tracé seul"}, tiles[0], i -> tiles[0] = i));
-            TextView t = k.text("« Avec les rues » télécharge le fond de carte depuis OpenStreetMap, qui voit donc la zone affichée.", 12.5f, k.muted, false);
+            s.body.addView(k.section("Fond de carte", null, null));
+            s.body.addView(k.liveSegmented(new String[]{"Rues", "Satellite", "Aucun"}, tiles[0], i -> tiles[0] = i));
+            TextView t = k.text("Les rues viennent d'OpenStreetMap, les photos satellite de l'IGN (France). Ces sites voient donc la zone affichée. « Aucun » ne leur demande rien.", 12.5f, k.muted, false);
             t.setPadding(k.dp(4), k.dp(8), 0, 0);
             s.body.addView(t);
             s.body.addView(k.section("Widgets de l'écran d'accueil", null, null));
@@ -2153,7 +2331,7 @@ public class MainActivity extends Activity {
             if (t.isEmpty()) { tokenField.setError("Obligatoire"); return; }
             boolean moved = !u.equals(prefs.getString("url", DEFAULT_URL));
             SharedPreferences.Editor e = prefs.edit().putString("url", u).putString("theme", themes[theme[0]])
-                    .putBoolean("map_tiles", tiles[0] == 0).remove(PREF_PET_CACHE);
+                    .putBoolean("map_tiles", tiles[0] != 2).putBoolean("map_satellite", tiles[0] == 1).remove(PREF_PET_CACHE);
             if (moved) e.remove(PREF_LAST_DATA).remove("widget_data_enc");
             e.apply();
             saveToken(t);

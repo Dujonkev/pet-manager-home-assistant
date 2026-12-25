@@ -33,7 +33,8 @@ import java.util.concurrent.Executors;
 
 /**
  * Plan d'un trajet : tracé GPS et repères, cadrés automatiquement.
- * Le fond vient d'OpenStreetMap et reste en cache 30 jours ; sans réseau, le tracé seul s'affiche.
+ * Le fond vient d'OpenStreetMap (rues) ou des photos aériennes de l'IGN (satellite, France) et reste
+ * en cache 30 jours ; sans réseau, le tracé seul s'affiche.
  */
 @SuppressLint("ViewConstructor")
 final class RouteMap extends View {
@@ -45,15 +46,33 @@ final class RouteMap extends View {
         Pin(double lat, double lon, String label) { this.lat = lat; this.lon = lon; this.label = label; }
     }
 
+    /** Zone de Home Assistant : un cercle, avec son nom. */
+    static final class Zone {
+        final double lat, lon, radius;
+        final String name;
+        final boolean home;
+
+        Zone(double lat, double lon, double radius, String name, boolean home) {
+            this.lat = lat; this.lon = lon; this.radius = radius; this.name = name; this.home = home;
+        }
+    }
+
+    /** Fonds de carte. */
+    static final int NONE = 0, STREETS = 1, SATELLITE = 2;
+
     static String tiles = "https://tile.openstreetmap.org";
+    static String photos = "https://data.geopf.fr/wmts?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0"
+            + "&LAYER=ORTHOIMAGERY.ORTHOPHOTOS&STYLE=normal&FORMAT=image/jpeg&TILEMATRIXSET=PM";
+    /** Préfixe des photos aériennes dans le cache. */
+    private static final String PHOTO = "ign/";
     private static final long KEEP_MS = 30L * 24 * 3600 * 1000;
-    private static final int MAX_FILES = 600;
+    private static final int MAX_FILES = 900;
     private static final ExecutorService LOADER = Executors.newFixedThreadPool(2);
-    private static final LruCache<String, Bitmap> MEMORY = new LruCache<>(48);
+    private static final LruCache<String, Bitmap> MEMORY = new LruCache<>(80);
     private static final Set<String> LOADING = new HashSet<>();
 
     private final Kit k;
-    private final boolean background;
+    private int background;
     private final List<double[]> track = new ArrayList<>();
     private final List<Pin> pins = new ArrayList<>();
     private final Set<String> failed = new HashSet<>();
@@ -64,19 +83,22 @@ final class RouteMap extends View {
 
     // Suivi en direct : téléphone, animal, trajet du collier et cadrage au doigt.
     private final List<double[]> petTrack = new ArrayList<>();
+    private final List<Zone> zones = new ArrayList<>();
     private double[] me, pet;
+    private float petAccuracy;
     private float meAccuracy;
     private String petLabel = "🐾";
     private Bitmap petPhoto;
-    private boolean live, whole, fullScreen;
+    private boolean live, whole, fullScreen, frameMe = true;
     private boolean manual;
     private double camX, camY, camWorld, drawnWorld;
     private float padTop, padBottom;
     private ScaleGestureDetector pinch;
     private float touchX, touchY;
     private Runnable onManual;
+    private boolean streetsUsed;
 
-    RouteMap(Kit k, JSONArray points, List<Pin> pins, int heightDp, boolean background) {
+    RouteMap(Kit k, JSONArray points, List<Pin> pins, int heightDp, int background) {
         super(k.a);
         this.k = k;
         this.background = background;
@@ -96,11 +118,27 @@ final class RouteMap extends View {
         setContentDescription("Plan du trajet, " + this.pins.size() + " repère(s)");
     }
 
+    /** Hors promenade, la carte se cadre sur l'animal : le téléphone peut être loin. */
+    void frameMe(boolean frame) { frameMe = frame; }
+
+    void setBackgroundLayer(int layer) {
+        if (background == layer) return;
+        background = layer;
+        failed.clear();
+        invalidate();
+    }
+
+    void setZones(List<Zone> list) {
+        zones.clear();
+        for (Zone z : list) if (valid(z.lat, z.lon)) zones.add(z);
+        invalidate();
+    }
+
     private static boolean valid(double lat, double lon) {
         return !Double.isNaN(lat) && !Double.isNaN(lon) && Math.abs(lat) <= 85 && Math.abs(lon) <= 180;
     }
 
-    boolean isEmpty() { return track.isEmpty() && pins.isEmpty() && me == null && pet == null; }
+    boolean isEmpty() { return track.isEmpty() && pins.isEmpty() && me == null && pet == null && zones.isEmpty(); }
 
     private static void read(JSONArray points, List<double[]> into) {
         into.clear();
@@ -111,7 +149,7 @@ final class RouteMap extends View {
     }
 
     /** Met à jour le plan en direct. Chaque position peut être null. */
-    void live(JSONArray points, List<Pin> newPins, JSONArray petPoints, double[] phone, float accuracy, double[] animal, String label, Bitmap photo) {
+    void live(JSONArray points, List<Pin> newPins, JSONArray petPoints, double[] phone, float accuracy, double[] animal, float animalAccuracy, String label, Bitmap photo) {
         live = true;
         read(points, track);
         read(petPoints, petTrack);
@@ -120,6 +158,7 @@ final class RouteMap extends View {
         me = phone;
         meAccuracy = accuracy;
         pet = animal;
+        petAccuracy = animalAccuracy;
         petLabel = label;
         petPhoto = photo;
         setContentDescription("Carte en direct" + (me != null ? ", ta position" : "") + (pet != null ? ", position du collier" : ""));
@@ -211,11 +250,19 @@ final class RouteMap extends View {
         if (isEmpty()) return;
         double x0 = 1, x1 = 0, y0 = 1, y1 = 0;
         List<double[]> all = new ArrayList<>();
-        if (me != null) all.add(me);
+        if (me != null && (frameMe || whole || pet == null)) all.add(me);
         if (pet != null) all.add(pet);
         if (!live || whole || all.isEmpty()) {
             all.addAll(track);
             for (Pin pin : pins) all.add(new double[]{pin.lat, pin.lon});
+            // « Tout voir » : les zones entières. Sans rien d'autre à montrer, elles servent aussi de repère.
+            if (live && (whole || all.isEmpty())) {
+                for (Zone z : zones) {
+                    double dLat = z.radius / 111_320, dLon = dLat / Math.cos(Math.toRadians(z.lat));
+                    all.add(new double[]{z.lat - dLat, z.lon - dLon});
+                    all.add(new double[]{z.lat + dLat, z.lon + dLon});
+                }
+            }
         }
         for (double[] pt : all) {
             double x = worldX(pt[1]), y = worldY(pt[0]);
@@ -226,7 +273,7 @@ final class RouteMap extends View {
         double tile = k.dp(256);
         double free = Math.max(k.dp(60), getHeight() - 2 * pad - padTop - padBottom);
         double fit = Math.min((getWidth() - 2 * pad) / Math.max(x1 - x0, 1e-9), free / Math.max(y1 - y0, 1e-9));
-        double world = Math.min(fit, tile * Math.pow(2, 17));
+        double world = Math.min(fit, tile * Math.pow(2, background == SATELLITE ? 17.5 : 17));
         double ox = (x0 + x1) / 2 * world - getWidth() / 2.0, oy = (y0 + y1) / 2 * world - (getHeight() + padTop - padBottom) / 2.0;
         if (manual) {
             world = camWorld;
@@ -238,7 +285,9 @@ final class RouteMap extends View {
         }
         drawnWorld = world;
 
-        if (background) drawTiles(c, world, ox, oy, tile);
+        if (background != NONE) drawTiles(c, world, ox, oy, tile);
+        for (Zone z : zones) drawZone(c, z, world, ox, oy);
+        zoneLabels(c, world, ox, oy);
 
         if (petTrack.size() > 1) {
             p.setStyle(Paint.Style.STROKE);
@@ -280,8 +329,8 @@ final class RouteMap extends View {
         }
         if (me != null) drawMe(c, world, ox, oy);
         if (pet != null) drawPet(c, world, ox, oy);
-        if (background) {
-            String credit = "© OpenStreetMap";
+        if (background != NONE) {
+            String credit = background == SATELLITE ? "© IGN" + (streetsUsed ? " · © OpenStreetMap" : "") : "© OpenStreetMap";
             p.setTextSize(k.dp(10));
             p.setTextAlign(Paint.Align.LEFT);
             float w = p.measureText(credit);
@@ -305,6 +354,68 @@ final class RouteMap extends View {
         return path;
     }
 
+    private int zoneColor(Zone z) { return background == SATELLITE ? z.home ? 0xFF4DE38A : 0xFF4FD8FF : z.home ? k.good : k.accent; }
+
+    private float radius(double meters, double lat, double world) {
+        return (float) (meters * world / (40_075_017 * Math.cos(Math.toRadians(lat))));
+    }
+
+    private void drawZone(Canvas c, Zone z, double world, double ox, double oy) {
+        float x = (float) (worldX(z.lon) * world - ox), y = (float) (worldY(z.lat) * world - oy), r = Math.max(k.dp(5), radius(z.radius, z.lat, world));
+        if (x + r < 0 || y + r < 0 || x - r > getWidth() || y - r > getHeight()) return;
+        int color = zoneColor(z);
+        p.setStyle(Paint.Style.FILL);
+        p.setColor(Kit.alpha(color, 0x38));
+        c.drawCircle(x, y, r, p);
+        p.setStyle(Paint.Style.STROKE);
+        if (background == SATELLITE) {
+            // Liseré sombre : le cercle reste lisible sur une photo claire.
+            p.setStrokeWidth(k.dp(4.5f));
+            p.setColor(0x80000000);
+            c.drawCircle(x, y, r, p);
+        }
+        p.setStrokeWidth(k.dp(2.5f));
+        p.setColor(color);
+        c.drawCircle(x, y, r, p);
+        p.setStyle(Paint.Style.FILL);
+    }
+
+    /** Noms au-dessus des cercles, sans chevauchement : la maison d'abord, puis les plus grands. */
+    private void zoneLabels(Canvas c, double world, double ox, double oy) {
+        if (height > 0 && height < 150) return;
+        List<Zone> order = new ArrayList<>(zones);
+        order.sort((a, b) -> a.home != b.home ? a.home ? -1 : 1 : Double.compare(b.radius, a.radius));
+        List<RectF> taken = new ArrayList<>();
+        if (pet != null) {
+            float px = (float) (worldX(pet[1]) * world - ox), py = (float) (worldY(pet[0]) * world - oy), b = k.dp(fullScreen ? 24 : 19);
+            taken.add(new RectF(px - b, py - 2 * b - k.dp(9), px + b, py));
+        }
+        p.setStyle(Paint.Style.FILL);
+        p.setTextAlign(Paint.Align.CENTER);
+        p.setFakeBoldText(true);
+        p.setTextSize(k.dp(12));
+        for (Zone z : order) {
+            float x = (float) (worldX(z.lon) * world - ox), y = (float) (worldY(z.lat) * world - oy), r = Math.max(k.dp(5), radius(z.radius, z.lat, world));
+            float half = p.measureText(z.name) / 2 + k.dp(9), top = y - r - k.dp(28);
+            RectF box = new RectF(x - half, top, x + half, top + k.dp(23));
+            if (box.right < 0 || box.left > getWidth() || box.bottom < 0 || box.top > getHeight()) continue;
+            // Place prise (bulle de l'animal, autre nom) : on essaie sous le cercle.
+            if (!free(taken, box)) box.offset(0, 2 * r + k.dp(33));
+            if (!free(taken, box)) continue;
+            taken.add(box);
+            p.setColor(background == SATELLITE ? 0xD9101820 : Kit.alpha(k.surface, 0xE6));
+            c.drawRoundRect(box, k.dp(12), k.dp(12), p);
+            p.setColor(background == SATELLITE ? 0xFFFFFFFF : k.text);
+            c.drawText(z.name, x, box.centerY() - (p.ascent() + p.descent()) / 2, p);
+        }
+        p.setFakeBoldText(false);
+    }
+
+    private static boolean free(List<RectF> taken, RectF box) {
+        for (RectF t : taken) if (RectF.intersects(t, box)) return false;
+        return true;
+    }
+
     /** Point bleu du téléphone, avec le cercle de précision. */
     private void drawMe(Canvas c, double world, double ox, double oy) {
         float x = (float) (worldX(me[1]) * world - ox), y = (float) (worldY(me[0]) * world - oy);
@@ -326,6 +437,12 @@ final class RouteMap extends View {
     private void drawPet(Canvas c, double world, double ox, double oy) {
         float x = (float) (worldX(pet[1]) * world - ox), y = (float) (worldY(pet[0]) * world - oy);
         float r = k.dp(fullScreen ? 24 : 19), cy = y - r - k.dp(9);
+        float around = radius(petAccuracy, pet[0], world);
+        p.setStyle(Paint.Style.FILL);
+        if (around > k.dp(14)) {
+            p.setColor(Kit.alpha(k.warn, 0x33));
+            c.drawCircle(x, y, around, p);
+        }
         Path tip = new Path();
         tip.moveTo(x - k.dp(8), cy + r - k.dp(4));
         tip.lineTo(x + k.dp(8), cy + r - k.dp(4));
@@ -358,18 +475,23 @@ final class RouteMap extends View {
 
     private void drawTiles(Canvas c, double world, double ox, double oy, double tile) {
         // Un niveau de plus que l'échelle : image nette sur les écrans denses.
-        int z = (int) Math.max(2, Math.min(18, Math.round(Math.log(world / tile) / Math.log(2)) + 1));
+        boolean photo = background == SATELLITE;
+        streetsUsed = false;
+        int z = (int) Math.max(2, Math.min(photo ? 19 : 18, Math.round(Math.log(world / tile) / Math.log(2)) + 1));
         int count = 1 << z;
         double size = world / count;
         RectF dst = new RectF();
         for (int ty = (int) Math.max(0, Math.floor(oy / size)); ty < count && ty * size - oy < getHeight(); ty++) {
             for (int tx = (int) Math.max(0, Math.floor(ox / size)); tx < count && tx * size - ox < getWidth(); tx++) {
-                String key = z + "/" + tx + "/" + ty;
+                String street = z + "/" + tx + "/" + ty, key = photo ? PHOTO + street : street;
+                // Hors de France, l'IGN n'a pas de photo : les rues prennent la place.
+                boolean fallback = photo && failed.contains(key) && z <= 18;
+                if (fallback) { key = street; streetsUsed = true; }
                 Bitmap b = MEMORY.get(key);
                 if (b == null) { load(key); continue; }
                 float left = (float) (tx * size - ox), top = (float) (ty * size - oy);
                 dst.set(left, top, left + (float) size + 1, top + (float) size + 1);
-                c.drawBitmap(b, null, dst, tilePaint);
+                c.drawBitmap(b, null, dst, photo && !fallback ? tilePaintPlain : tilePaint);
             }
         }
     }
@@ -395,11 +517,12 @@ final class RouteMap extends View {
     }
 
     private static Bitmap fetch(File dir, String key, String agent) throws Exception {
-        File file = new File(dir, key.replace('/', '_') + ".png");
+        boolean photo = key.startsWith(PHOTO);
+        File file = new File(dir, key.replace('/', '_') + (photo ? ".jpg" : ".png"));
         boolean fresh = file.exists() && System.currentTimeMillis() - file.lastModified() < KEEP_MS;
         byte[] bytes = null;
         if (!fresh) {
-            HttpURLConnection c = (HttpURLConnection) new URL(tiles + "/" + key + ".png").openConnection();
+            HttpURLConnection c = (HttpURLConnection) new URL(photo ? photoUrl(key) : tiles + "/" + key + ".png").openConnection();
             try {
                 c.setConnectTimeout(8_000);
                 c.setReadTimeout(10_000);
@@ -420,6 +543,11 @@ final class RouteMap extends View {
             bytes = readAll(new FileInputStream(file));
         }
         return BitmapFactory.decodeByteArray(bytes, 0, bytes.length);
+    }
+
+    private static String photoUrl(String key) {
+        String[] q = key.substring(PHOTO.length()).split("/");
+        return photos + "&TILEMATRIX=" + q[0] + "&TILECOL=" + q[1] + "&TILEROW=" + q[2];
     }
 
     private static synchronized void trim(File dir) {

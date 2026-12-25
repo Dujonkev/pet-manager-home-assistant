@@ -298,6 +298,8 @@ get_walk_track:
       selector:
         text:
 
+get_map:
+
 export_summary:
   fields:
     pet_id:

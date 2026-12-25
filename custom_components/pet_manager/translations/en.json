@@ -576,6 +576,10 @@
         }
       }
     },
+    "get_map": {
+      "name": "Get map",
+      "description": "Return the last collar position of every pet and the Home Assistant zones."
+    },
     "export_summary": {
       "name": "Export veterinary summary",
       "description": "Generate a Markdown veterinary summary with weight trend, care schedule, nutrition, and activity.",
