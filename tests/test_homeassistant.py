@@ -11,6 +11,7 @@ import unittest
 from unittest.mock import AsyncMock
 
 import pytest
+import voluptuous as vol
 
 # Ensure the repository root is importable when pytest selects tests/ as rootdir.
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -808,6 +809,114 @@ async def test_phone_points_draw_the_walk_and_collar_stays_apart(hass):
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("plus_state", ["unknown", "unavailable"])
+async def test_collar_sound_and_light(hass, plus_state):
+    device_id = add_collar(hass)
+    ent_reg = er.async_get(hass)
+    official = ent_reg.async_get("device_tracker.collar")
+    for platform, dev, unique_id, name in (
+        ("tractive_plus", device_id, "ABC_plus_buzzer_control", "plus_buzzer"),
+        ("tractive_plus", device_id, "ABC_plus_led_control", "plus_led"),
+        ("tractive", official.device_id, "PET_buzzer", "buzzer"),
+        ("tractive", official.device_id, "PET_led", "led"),
+    ):
+        ent_reg.async_get_or_create(
+            "switch", platform, unique_id, suggested_object_id=name, device_id=dev
+        )
+        hass.states.async_set(f"switch.{name}", plus_state if "plus" in name else "off")
+    calls = []
+    for service in ("turn_on", "turn_off"):
+        hass.services.async_register("switch", service, lambda call: calls.append(call))
+    await setup_pet(hass, options={"tractive_device": device_id, "tractive_live": False})
+
+    async def set_collar(**data):
+        await hass.services.async_call(
+            DOMAIN, "set_collar", {"pet_id": "max", **data}, blocking=True
+        )
+
+    # The official state is pushed by the collar; Tractive Plus takes the orders when it can.
+    prefix = "plus_" if plus_state == "unknown" else ""
+    await set_collar(buzzer=True)
+    await set_collar(led=False)
+    assert [(c.service, c.data["entity_id"]) for c in calls] == [
+        ("turn_on", f"switch.{prefix}buzzer"),
+        ("turn_off", f"switch.{prefix}led"),
+    ]
+    hass.states.async_set("switch.buzzer", "on")
+    await hass.services.async_call(DOMAIN, "start_walk", {"pet_id": "max"}, blocking=True)
+    assert (await walk_track(hass))["collar"] == {
+        "buzzer": True,
+        "led": False,
+        "live": False,
+    }
+    got = await hass.services.async_call(DOMAIN, "get_map", {}, blocking=True, return_response=True)
+    assert got["pets"][0]["collar"] == {
+        "buzzer": True,
+        "led": False,
+        "live": False,
+    }
+
+    with pytest.raises(vol.Invalid):
+        await set_collar()
+    for name in ("buzzer", "plus_buzzer"):
+        hass.states.async_set(f"switch.{name}", "unavailable")
+    assert (await walk_track(hass))["collar"]["buzzer"] is None
+    with pytest.raises(ServiceValidationError):
+        await set_collar(buzzer=True)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("case", ["night", "day", "option_off", "by_hand"])
+async def test_light_is_automatic_at_night_in_known_zones(hass, monkeypatch, case):
+    monkeypatch.setattr("custom_components.pet_manager.is_up", lambda hass: case == "day")
+    device_id = add_collar(hass)
+    er.async_get(hass).async_get_or_create(
+        "switch",
+        "tractive_plus",
+        "ABC_plus_led_control",
+        suggested_object_id="led",
+        device_id=device_id,
+    )
+    hass.states.async_set("switch.led", "off")
+    calls = []
+    for service in ("turn_on", "turn_off"):
+        hass.services.async_register("switch", service, lambda call: calls.append(call.service))
+    options = {"tractive_device": device_id, "tractive_live": False}
+    entry = await setup_pet(
+        hass, options={**options, "tractive_light": False} if case == "option_off" else options
+    )
+    for name, latitude in (("home", 43.55), ("parc", 43.56)):
+        hass.states.async_set(
+            f"zone.{name}", "0", {"latitude": latitude, "longitude": 6.97, "radius": 50}
+        )
+
+    async def at(latitude):
+        move(hass, "device_tracker.collar", latitude)
+        await hass.async_block_till_done()
+        return calls
+
+    await at(43.55)
+    await hass.services.async_call(DOMAIN, "start_walk", {"pet_id": "max"}, blocking=True)
+    assert await at(43.555) == []  # at home, then in the street: nothing
+    lit = ["turn_on"] if case in ("night", "by_hand") else []
+    assert await at(43.56) == lit
+    assert await at(43.56055) == lit  # 61 m away: still within the margin
+    if case == "by_hand":
+        await hass.services.async_call(
+            DOMAIN, "set_collar", {"pet_id": "max", "led": True}, blocking=True
+        )
+        assert await at(43.565) == ["turn_on", "turn_on"]
+        return
+    off = ["turn_off"] if lit else []
+    assert await at(43.565) == lit + off
+    assert await at(43.56) == lit + off + lit
+    await hass.services.async_call(DOMAIN, "end_walk", {"pet_id": "max"}, blocking=True)
+    await hass.async_block_till_done()
+    assert calls == lit + off + lit + off
+    assert entry.runtime_data.active_walk is None
+
+
+@pytest.mark.asyncio
 async def test_options_refuse_a_collar_without_position(hass):
     device_id = add_collar(hass, official=False)
     entry = await setup_pet(hass)
@@ -834,7 +943,9 @@ async def test_map_gives_positions_and_zones_without_a_walk(hass):
         "0",
         {"latitude": 43.56, "longitude": 6.98, "radius": 45, "friendly_name": "Jardin"},
     )
-    assert (await get_map())["pets"] == [{"pet_id": "max", "position": None}]
+    assert (await get_map())["pets"] == [
+        {"pet_id": "max", "position": None, "collar": {"live": False}}
+    ]
 
     move(hass, "device_tracker.collar", 43.55)
     got = await get_map()

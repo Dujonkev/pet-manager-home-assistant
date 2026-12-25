@@ -45,6 +45,7 @@
         "data": {
           "tractive_device": "Tractive Plus collar",
           "tractive_live": "Live tracking during walks",
+          "tractive_light": "Automatic light at night",
           "tracker": "Pet GPS tracker (fallback)",
           "walk_location": "Preferred GPS location for walks",
           "tracker_battery": "Tracker battery",
@@ -60,7 +61,8 @@
         },
         "data_description": {
           "tractive_device": "Links the position, battery and activity of the collar in one go. The fields below stay available to choose other entities.",
-          "tractive_live": "Turns live tracking on when a walk starts and off when it ends. Uses more collar battery."
+          "tractive_live": "Turns live tracking on when a walk starts and off when it ends. Uses more collar battery.",
+          "tractive_light": "During a walk after sunset, lights the collar while the pet is in a Home Assistant zone other than home, then turns it off."
         }
       }
     },
@@ -228,6 +230,9 @@
     }
   },
   "exceptions": {
+    "collar_unavailable": {
+      "message": "The sound and light of this collar cannot be controlled right now."
+    },
     "unknown_pet": {
       "message": "Unknown pet identifier: {pet_id}."
     },
@@ -573,6 +578,28 @@
         "event_id": {
           "name": "Walk ID",
           "description": "Optional walk event ID (defaults to active walk, then latest walk)."
+        }
+      }
+    },
+    "set_collar": {
+      "name": "Collar controls",
+      "description": "Turn the sound, the light or the live tracking of the linked Tractive collar on or off.",
+      "fields": {
+        "pet_id": {
+          "name": "Pet ID",
+          "description": "Unique identifier of the pet."
+        },
+        "buzzer": {
+          "name": "Sound",
+          "description": "On to ring the collar, off to stop it."
+        },
+        "led": {
+          "name": "Light",
+          "description": "On to light the collar, off to turn it off."
+        },
+        "live": {
+          "name": "Live tracking",
+          "description": "On for frequent positions (uses more battery), off to stop."
         }
       }
     },

@@ -10,6 +10,9 @@ Petite application Android (Java, sans dépendance externe) pour piloter Pet Man
 - **Journal** : filtre par type, plan de chaque promenade, modification et suppression ;
 - **notification** pendant la promenade et **raccourcis** (appui long sur l'icône) ;
 - **carte à tout moment** : position du collier, vue satellite et zones de Home Assistant ;
+- **son et lumière du collier** depuis la carte, et sa batterie dans la bulle de l'animal (Pet Manager **0.14.0** et un collier Tractive Plus relié) ;
+- **Retrouver** : flèche et distance vers l'animal, d'après la boussole et le GPS du téléphone, utilisés seulement quand cet écran est ouvert ;
+- **alerte d'éloignement** pendant une promenade suivie par le téléphone (50, 100 ou 200 m, ou coupée dans les réglages) : elle demande une position du collier de moins d'une minute ;
 - **carte en direct** pendant la promenade : téléphone, collier, trajet et distance entre les deux ;
 - **widgets** pour l'écran d'accueil : animal, prochains soins et promenade ;
 - **hors ligne** : dernières données consultables, actions de promenade gardées et envoyées au retour du réseau (Home Assistant note alors l'heure de l'envoi) ;
@@ -32,6 +35,8 @@ Nécessite Pet Manager **0.13.0** dans Home Assistant pour la position du collie
 ## Carte en direct
 
 ![Carte en direct pendant une promenade](../docs/appli-carte.png)
+
+![Son, lumière et batterie du collier, et écran « Retrouver »](../docs/appli-collier.png)
 
 Elle s'ouvre quand vous lancez une promenade depuis l'appli. Le téléphone relève le trajet jusqu'à la fin, même écran éteint : Android affiche alors une notification permanente. Rien n'est relevé en dehors d'une promenade.
 

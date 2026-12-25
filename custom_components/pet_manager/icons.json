@@ -173,6 +173,9 @@
     "get_walk_track": {
       "service": "mdi:map-marker-path"
     },
+    "set_collar": {
+      "service": "mdi:bullhorn"
+    },
     "get_map": {
       "service": "mdi:map-search"
     },

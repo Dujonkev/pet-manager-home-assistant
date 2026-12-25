@@ -135,12 +135,19 @@ public class MainActivity extends Activity {
     private TextView statusLine;
     private TextView walkTimer;
     // Carte de la promenade en cours : petite sur l'accueil, grande en plein écran.
-    private static final long TRACK_MS = 10_000;
+    private static final long TRACK_MS = 10_000, FIND_MS = 4_000;
     private RouteMap smallMap;
     private TextView homePlace;
     private RouteMap bigMap;
     private Dialog mapDialog;
     private TextView mapTimer, mapDistance, mapStatus, mapGap;
+    // Son et lumière du collier : l'ordre envoyé s'affiche en attendant que le collier le confirme.
+    private Finder finder;
+    private static final int LOW_BATTERY = 20;
+    private LinearLayout homeCollar, mapCollar;
+    private View mapFind;
+    private final Map<String, Boolean> collarWanted = new HashMap<>();
+    private final Map<String, Long> collarUntil = new HashMap<>();
     private JSONObject liveTrack;
     private String liveTrackPet;
     private boolean trackLoading = false;
@@ -262,6 +269,7 @@ public class MainActivity extends Activity {
         ui.post(ticker);
         WalkService.onMove = this::updateMaps;
         ui.post(trackPoll);
+        if (finder != null) finder.resume();
     }
 
     @Override
@@ -272,11 +280,13 @@ public class MainActivity extends Activity {
         ui.removeCallbacks(ticker);
         ui.removeCallbacks(trackPoll);
         WalkService.onMove = null;
+        if (finder != null) finder.pause();
     }
 
     @Override
     protected void onDestroy() {
         super.onDestroy();
+        if (finder != null) finder.close();
         if (mapDialog != null) mapDialog.dismiss();
         io.shutdownNow();
     }
@@ -313,7 +323,7 @@ public class MainActivity extends Activity {
             if (!resumed) return;
             loadLiveTrack();
             loadMap(false);
-            ui.postDelayed(this, TRACK_MS);
+            ui.postDelayed(this, finder != null ? FIND_MS : TRACK_MS);
         }
     };
 
@@ -365,6 +375,8 @@ public class MainActivity extends Activity {
             else startWalk();
         } else if ("map".equals(what)) {
             if (p.walkActive) showLiveMap();
+        } else if ("find".equals(what)) {
+            showFinder();
         } else if ("endwalk".equals(what)) {
             if (p.walkActive) endWalkSheet(p);
             else toast("Aucune promenade en cours");
@@ -416,7 +428,7 @@ public class MainActivity extends Activity {
     static Notification walkNotification(Context c, int code, String petId, String name, long start, String touch, String text) {
         NotificationManager nm = c.getSystemService(NotificationManager.class);
         if (nm != null) nm.createNotificationChannel(new NotificationChannel("walk", "Promenade en cours", NotificationManager.IMPORTANCE_LOW));
-        return new Notification.Builder(c, "walk")
+        Notification.Builder b = new Notification.Builder(c, "walk")
                 .setSmallIcon(R.drawable.ic_pets)
                 .setColor(0xFF0B7A8C)
                 .setContentTitle("Promenade de " + name)
@@ -426,8 +438,9 @@ public class MainActivity extends Activity {
                 .setTimeoutAfter(6 * 3600_000L)
                 .setContentIntent(command(c, code, touch, petId))
                 .addAction(new Notification.Action.Builder(null, "💧 Pipi", command(c, code + 1, "pee", petId)).build())
-                .addAction(new Notification.Action.Builder(null, "💩 Caca", command(c, code + 2, "poop", petId)).build())
-                .build();
+                .addAction(new Notification.Action.Builder(null, "💩 Caca", command(c, code + 2, "poop", petId)).build());
+        if (Collar.canRing(c, petId)) b.addAction(Collar.action(c, code, petId, name, start, touch, text));
+        return b.build();
     }
 
     private void updateWidgets() {
@@ -455,7 +468,7 @@ public class MainActivity extends Activity {
             toast("Appuie longuement sur l'écran d'accueil, puis choisis Widgets");
     }
 
-    private static PendingIntent command(Context c, int code, String what, String petId) {
+    static PendingIntent command(Context c, int code, String what, String petId) {
         return PendingIntent.getActivity(c, code, commandIntent(c, what, petId),
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
     }
@@ -1041,6 +1054,7 @@ public class MainActivity extends Activity {
         int y = scroll.getScrollY();
         content.removeAllViews();
         walkTimer = null;
+        homeCollar = null;
         k.nav(navBar, TAB_ICONS, TABS, tab, this::selectTab);
 
         int waiting = queueSize();
@@ -1304,6 +1318,14 @@ public class MainActivity extends Activity {
         c.addView(head);
         k.space(c, 14);
         c.addView(homeMap(), Kit.fill());
+        homeCollar = k.vertical();
+        homeCollar.setPadding(0, k.dp(12), 0, 0);
+        homeCollar.setVisibility(View.GONE);
+        c.addView(homeCollar, Kit.fill());
+        if (at != null) {
+            k.space(c, 8);
+            c.addView(k.button(0, "🧭 Retrouver " + p.name, Kit.TONAL, this::showFinder), Kit.fill());
+        }
         updateMaps();
         return c;
     }
@@ -1592,6 +1614,14 @@ public class MainActivity extends Activity {
     private void startWalk() {
         Pet p = current();
         if (busy || p == null) return;
+        int battery = battery(position(p));
+        if (battery >= 0 && battery <= LOW_BATTERY) {
+            Sheet.confirm(k, "Collier presque vide", "Il reste " + battery + " % de batterie au collier de " + p.name
+                    + ". Il risque de s'éteindre pendant la promenade.", "Partir quand même", false, () -> prepareWalk(p));
+        } else prepareWalk(p);
+    }
+
+    private void prepareWalk(Pet p) {
         if (Build.VERSION.SDK_INT >= 33 && !prefs.getBoolean("notif_asked", false)
                 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
             prefs.edit().putBoolean("notif_asked", true).apply();
@@ -1680,7 +1710,7 @@ public class MainActivity extends Activity {
 
     private void loadLiveTrack() {
         Pet p = current();
-        if (p == null || !p.walkActive || trackLoading || !resumed || io.isShutdown() || tab != HOME && mapDialog == null) return;
+        if (p == null || !p.walkActive || trackLoading || !resumed || io.isShutdown() || tab != HOME && mapDialog == null && finder == null) return;
         trackLoading = true;
         io.execute(() -> {
             JSONObject got = null;
@@ -1701,8 +1731,8 @@ public class MainActivity extends Activity {
 
     /** Colliers et zones. Une intégration plus ancienne ne donne que les zones. */
     private void loadMap(boolean now) {
-        long wait = mapDialog != null && !mapWalk ? TRACK_MS : MAP_MS;
-        if (mapLoading || !resumed || io.isShutdown() || url().isEmpty() || token().isEmpty() || tab != HOME && mapDialog == null
+        long wait = finder != null ? FIND_MS : mapDialog != null && !mapWalk ? TRACK_MS : MAP_MS;
+        if (mapLoading || !resumed || io.isShutdown() || url().isEmpty() || token().isEmpty() || tab != HOME && mapDialog == null && finder == null
                 || !now && System.currentTimeMillis() - mapAt < wait - 500) return;
         mapLoading = true;
         mapAt = System.currentTimeMillis();
@@ -1727,6 +1757,7 @@ public class MainActivity extends Activity {
                 boolean before = p != null && hasMap(p);
                 mapData = result;
                 mapOutdated = outdated;
+                if (Collar.learn(prefs, result.optJSONArray("pets"))) WalkService.redraw();
                 // Version trop ancienne : les zones bougent rarement, inutile de tout relire souvent.
                 if (outdated) mapAt = System.currentTimeMillis() + 10 * 60_000;
                 if (p != null && tab == HOME && before != hasMap(p)) render(true);
@@ -1747,13 +1778,109 @@ public class MainActivity extends Activity {
     }
 
     /** Dernière position connue du collier, ou null. */
-    private JSONObject position(Pet p) {
+    private JSONObject position(Pet p) { return onMap(p, "position"); }
+
+    private JSONObject onMap(Pet p, String what) {
         JSONArray list = mapData == null ? null : mapData.optJSONArray("pets");
         for (int i = 0; list != null && i < list.length(); i++) {
             JSONObject o = list.optJSONObject(i);
-            if (o != null && p.id.equals(o.optString("pet_id"))) return o.optJSONObject("position");
+            if (o != null && p.id.equals(o.optString("pet_id"))) return o.optJSONObject(what);
         }
         return null;
+    }
+
+    /** Son et lumière que Home Assistant sait commander ; vide sans collier relié. */
+    private JSONObject collarControls(Pet p) {
+        JSONObject c = p.walkActive && p.id.equals(liveTrackPet) && liveTrack != null ? liveTrack.optJSONObject("collar") : null;
+        if (c == null) c = onMap(p, "collar");
+        return c == null ? new JSONObject() : c;
+    }
+
+    private boolean collarOn(Pet p, String what) {
+        boolean on = collarControls(p).optBoolean(what, false);
+        String key = p.id + "/" + what;
+        Boolean wanted = collarWanted.get(key);
+        if (wanted == null) return on;
+        if (wanted != on && System.currentTimeMillis() < collarUntil.get(key)) return wanted;
+        collarWanted.remove(key);
+        return on;
+    }
+
+    /** Batterie du collier en %, ou -1. */
+    private static int battery(JSONObject collar) {
+        double level = collar == null || collar.isNull("battery") ? -1 : collar.optDouble("battery", -1);
+        return level >= 0 ? (int) Math.round(level) : -1;
+    }
+
+    /** Boutons du collier ; le suivi en direct n'est proposé que sur l'écran « Retrouver ». Ne redessine que si quelque chose a changé. */
+    private void showCollar(LinearLayout box, Pet p, boolean withLive) {
+        if (box == null) return;
+        JSONObject c = collarControls(p);
+        boolean buzzer = c.has("buzzer"), led = c.has("led"), ringing = buzzer && collarOn(p, "buzzer"), lit = led && collarOn(p, "led");
+        boolean live = withLive && c.has("live"), following = live && collarOn(p, "live");
+        String shown = p.id + buzzer + led + live + ringing + lit + following;
+        if (shown.equals(box.getTag())) return;
+        box.setTag(shown);
+        box.removeAllViews();
+        box.setVisibility(buzzer || led || live ? View.VISIBLE : View.GONE);
+        List<View> buttons = new ArrayList<>();
+        if (buzzer) buttons.add(k.button(0, ringing ? "🔔 Arrêter" : "🔔 Faire sonner", ringing ? Kit.PRIMARY : Kit.TONAL, () -> setCollar(p, "buzzer", !ringing)));
+        if (led) buttons.add(k.button(0, lit ? "💡 Éteindre" : "💡 Lumière", lit ? Kit.PRIMARY : Kit.TONAL, () -> setCollar(p, "led", !lit)));
+        if (!buttons.isEmpty()) box.addView(k.row(buttons.toArray(new View[0])), Kit.fill());
+        if (live) {
+            if (!buttons.isEmpty()) k.space(box, 8);
+            box.addView(k.button(0, following ? "📡 Arrêter le suivi en direct" : "📡 Suivi en direct", following ? Kit.PRIMARY : Kit.TONAL,
+                    () -> setCollar(p, "live", !following)), Kit.fill());
+        }
+    }
+
+    /** Flèche et distance vers l'animal, avec les commandes du collier. */
+    private void showFinder() {
+        Pet p = current();
+        if (p == null || finder != null || isFinishing() || isDestroyed()) return;
+        askLocation(() -> {
+            if (finder != null || isFinishing() || isDestroyed()) return;
+            finder = new Finder(k, p.name, () -> {
+                finder = null;
+                Pet now = current();
+                if (now != null && !now.walkActive && collarOn(now, "live")) toast("Le suivi en direct reste allumé : il vide le collier plus vite");
+            });
+            Location known = p.id.equals(WalkService.petId) ? WalkService.last : knownLocation();
+            if (known != null) finder.phone(known);
+            finder.show();
+            updateMaps();
+            ui.removeCallbacks(trackPoll);
+            ui.post(trackPoll);
+        });
+    }
+
+    private void setCollar(Pet p, String what, boolean on) {
+        String key = p.id + "/" + what;
+        collarWanted.put(key, on);
+        if ("buzzer".equals(what)) { Collar.ordered(p.id, on); WalkService.redraw(); }
+        collarUntil.put(key, System.currentTimeMillis() + Collar.WAIT_MS);
+        updateMaps();
+        io.execute(() -> {
+            String error = null;
+            try {
+                http("POST", "/api/services/pet_manager/set_collar", new JSONObject().put("pet_id", p.id).put(what, on));
+            } catch (IOException e) {
+                // Jamais gardé pour plus tard : le collier sonnerait au mauvais moment.
+                error = "Pas de réseau : le collier n'a pas reçu l'ordre";
+            } catch (HttpException e) {
+                error = e.code >= 500 ? "Tractive n'a pas accepté l'ordre, réessaie" : e.getMessage();
+            } catch (Exception e) { error = e.getMessage(); }
+            String message = error;
+            ui.post(() -> {
+                if (isDestroyed()) return;
+                if (message != null) {
+                    collarWanted.remove(key);
+                    if ("buzzer".equals(what)) { Collar.ordered(p.id, !on); WalkService.redraw(); }
+                    toast(message);
+                } else toast("live".equals(what) ? on ? "Suivi en direct demandé" : "Arrêt du suivi demandé" : "buzzer".equals(what) ? on ? "Son demandé au collier" : "Arrêt du son demandé" : on ? "Lumière demandée au collier" : "Extinction demandée");
+                updateMaps();
+            });
+        });
     }
 
     private List<RouteMap.Zone> zones() {
@@ -1817,6 +1944,15 @@ public class MainActivity extends Activity {
         double[] pet = collar == null ? null : new double[]{collar.optDouble("latitude"), collar.optDouble("longitude")};
         List<RouteMap.Pin> pins = pottyPins(t);
         String u = photoUrl(p);
+        int battery = battery(collar);
+        if (bigMap != null) bigMap.setBattery(battery);
+        showCollar(homeCollar, p, false);
+        showCollar(mapCollar, p, false);
+        if (mapFind != null) mapFind.setVisibility(pet == null ? View.GONE : View.VISIBLE);
+        if (finder != null) {
+            finder.collar(pet, around, collar == null ? "" : ago(collar.optString("updated_at")), battery);
+            showCollar(finder.controls, p, true);
+        }
         for (RouteMap m : new RouteMap[]{smallMap, bigMap}) {
             if (m == null) continue;
             m.frameMe(walk);
@@ -1923,6 +2059,12 @@ public class MainActivity extends Activity {
             chip[1].setText(zonesLabel());
             updateMaps();
         });
+        LinearLayout find = k.horizontal();
+        find.setGravity(Gravity.END);
+        find.setPadding(0, 0, 0, k.dp(8));
+        find.addView(floating("🧭 Retrouver", this::showFinder));
+        mapFind = find;
+        bottom.addView(find, Kit.fill());
         layers.addView(chip[0]);
         layers.addView(chip[1]);
         bottom.addView(layers, Kit.fill());
@@ -1939,6 +2081,10 @@ public class MainActivity extends Activity {
         mapGap.setPadding(k.dp(4), 0, 0, k.dp(10));
         mapGap.setVisibility(View.GONE);
         panel.addView(mapGap);
+        mapCollar = k.vertical();
+        mapCollar.setPadding(0, 0, 0, k.dp(8));
+        mapCollar.setVisibility(View.GONE);
+        panel.addView(mapCollar, Kit.fill());
         if (!mapWalk) {
             if (p.hasWalkSensor) panel.addView(k.button(R.drawable.ic_play_arrow, "Démarrer la promenade", Kit.PRIMARY, () -> { d.dismiss(); startWalk(); }), Kit.fill());
         } else panel.addView(k.row(k.button(0, "💧 Pipi", Kit.TONAL, () -> logPotty("pee")),
@@ -1950,6 +2096,9 @@ public class MainActivity extends Activity {
         root.addView(bottom, bp);
 
         bigMap.fullScreen(k.dp(80), k.dp(132), null);
+        // Le panneau grandit avec les boutons du collier : le bas de la carte reste visible.
+        RouteMap map = bigMap;
+        panel.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> map.bottomSpace(Math.max(k.dp(132), b - t + k.dp(16))));
         d.setContentView(root);
         Window w = d.getWindow();
         if (w != null) {
@@ -1957,7 +2106,7 @@ public class MainActivity extends Activity {
             w.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
             k.edgeToEdge(w, root);
         }
-        d.setOnDismissListener(x -> { mapDialog = null; bigMap = null; });
+        d.setOnDismissListener(x -> { mapDialog = null; bigMap = null; mapCollar = null; mapFind = null; });
         mapDialog = d;
         d.show();
         updateMaps();
@@ -2309,6 +2458,7 @@ public class MainActivity extends Activity {
         String before = prefs.getString("theme", "auto");
         int[] theme = {"light".equals(before) ? 1 : "dark".equals(before) ? 2 : 0};
         int[] tiles = {layer() == RouteMap.STREETS ? 0 : layer() == RouteMap.SATELLITE ? 1 : 2};
+        int[] away = {0};
         if (!firstRun) {
             s.body.addView(k.section("Apparence", null, null));
             s.body.addView(k.liveSegmented(new String[]{"Automatique", "Clair", "Sombre"}, theme[0], i -> theme[0] = i));
@@ -2317,6 +2467,16 @@ public class MainActivity extends Activity {
             TextView t = k.text("Les rues viennent d'OpenStreetMap, les photos satellite de l'IGN (France). Ces sites voient donc la zone affichée. « Aucun » ne leur demande rien.", 12.5f, k.muted, false);
             t.setPadding(k.dp(4), k.dp(8), 0, 0);
             s.body.addView(t);
+            s.body.addView(k.section("Alerte d'éloignement", null, null));
+            String[] labels = new String[WalkService.AWAY.length];
+            for (int i = 0; i < labels.length; i++) {
+                labels[i] = WalkService.AWAY[i] == 0 ? "Non" : WalkService.AWAY[i] + " m";
+                if (WalkService.AWAY[i] == WalkService.away(prefs)) away[0] = i;
+            }
+            s.body.addView(k.liveSegmented(labels, away[0], i -> away[0] = i));
+            TextView far = k.text("Pendant une promenade suivie par ce téléphone, il vibre quand l'animal s'éloigne plus que ça. Il faut une position récente du collier.", 12.5f, k.muted, false);
+            far.setPadding(k.dp(4), k.dp(8), 0, 0);
+            s.body.addView(far);
             s.body.addView(k.section("Widgets de l'écran d'accueil", null, null));
             for (int i = 0; i < Widgets.NAMES.length; i++) {
                 int index = i;
@@ -2332,6 +2492,7 @@ public class MainActivity extends Activity {
             boolean moved = !u.equals(prefs.getString("url", DEFAULT_URL));
             SharedPreferences.Editor e = prefs.edit().putString("url", u).putString("theme", themes[theme[0]])
                     .putBoolean("map_tiles", tiles[0] != 2).putBoolean("map_satellite", tiles[0] == 1).remove(PREF_PET_CACHE);
+            if (!firstRun) e.putInt("away_m", WalkService.AWAY[away[0]]);
             if (moved) e.remove(PREF_LAST_DATA).remove("widget_data_enc");
             e.apply();
             saveToken(t);

@@ -59,6 +59,7 @@ Les **options** de chaque profil (bouton **Configurer**) permettent d'associer (
 | Position GPS prioritaire pour les promenades | Entité lue lors d'un besoin et suivie pendant la promenade pour la distance (ex. `device_tracker` du téléphone). |
 | **Collier Tractive Plus** | Relie d'un coup la position, la batterie et l'activité du collier [Tractive Plus](https://github.com/Dujonkev/tractive-plus). Il faut aussi l'intégration Tractive officielle, ou les entités autonomes de Tractive Plus. |
 | Suivi en direct pendant les promenades | Allumé au départ, éteint à la fin (activé par défaut avec un collier relié). |
+| Lumière automatique la nuit | En promenade après le coucher du soleil, le collier s'éclaire dans vos zones Home Assistant autres que la maison (activé par défaut avec un collier relié). |
 | Traceur GPS de l'animal (repli) | Utilisé si aucune position prioritaire n'est choisie. |
 | Batterie / activité du traceur | Exposées comme capteurs Pet Manager sur l'appareil de l'animal. |
 | Distributeur et fontaine | Mesures partagées (non attribuées automatiquement à un animal). |
@@ -134,6 +135,7 @@ Domaine `pet_manager` ; `pet_id` est requis partout.
 | `update_profile` / `delete_profile` | Mettre à jour (photo JPEG validée) ou supprimer un profil |
 | `get_events` *(réponse)* | Renvoyer le journal filtré (sans tracé GPS) |
 | `get_walk_track` *(réponse)* | Renvoyer le tracé GPS et les coordonnées des besoins d'une promenade |
+| `set_collar` | Allumer ou éteindre le son (`buzzer`), la lumière (`led`) ou le suivi en direct (`live`) du collier |
 | `get_map` *(réponse)* | Renvoyer la dernière position du collier de chaque animal et les zones |
 | `export_summary` *(réponse)* | Générer un résumé vétérinaire complet au format Markdown |
 
@@ -143,9 +145,14 @@ Domaine `pet_manager` ; `pet_id` est requis partout.
 
 ![Carte en direct pendant une promenade](docs/appli-carte.png)
 
+![Son, lumière et batterie du collier, et écran « Retrouver »](docs/appli-collier.png)
+
 ![Nouvelle icône et widgets de l'écran d'accueil](docs/appli-widgets.png)
 
 - **Carte à tout moment** : position du collier, **vue satellite** (photos IGN, France) et zones de Home Assistant.
+- **Son et lumière du collier** : faire sonner ou éclairer le collier depuis la carte ou la notification, avec sa batterie dans la bulle de l'animal.
+- **Retrouver** : une flèche et la distance vers l'animal, avec les commandes du collier.
+- **Alertes** : le téléphone vibre si l'animal s'éloigne en promenade, et prévient au départ si le collier est presque vide.
 - **Carte en direct** pendant la promenade : votre position, celle du collier, la distance entre les deux et le trajet, enregistré même écran éteint.
 - **Trois widgets** pour l'écran d'accueil : Mon animal, Prochains soins et Promenade.
 - Santé, statistiques, journal et saisie rapide, en thème clair ou sombre, même hors ligne.

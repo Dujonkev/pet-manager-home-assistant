@@ -28,7 +28,7 @@ class PetManagerRepositoryTests(unittest.TestCase):
     def test_manifest_version_domain_and_standards(self):
         manifest = json.loads((COMPONENT / "manifest.json").read_text(encoding="utf-8"))
         self.assertEqual(manifest["domain"], "pet_manager")
-        self.assertEqual(manifest["version"], "0.13.1")
+        self.assertEqual(manifest["version"], "0.14.0")
         self.assertIn("frontend", manifest.get("after_dependencies", []))
         self.assertIn("custom_components.pet_manager", manifest.get("loggers", []))
 
@@ -79,6 +79,7 @@ class PetManagerRepositoryTests(unittest.TestCase):
             "get_events",
             "get_walk_track",
             "get_map",
+            "set_collar",
             "export_summary",
         ):
             self.assertIn(f'"{service}"', source)
@@ -168,6 +169,7 @@ class PetManagerRepositoryTests(unittest.TestCase):
             "get_events",
             "get_walk_track",
             "get_map",
+            "set_collar",
             "export_summary",
             "complete_care",
         ):

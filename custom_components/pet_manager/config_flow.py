@@ -30,6 +30,7 @@ from .const import (
     CONF_TRACKER_ACTIVITY,
     CONF_TRACKER_BATTERY,
     CONF_TRACTIVE_DEVICE,
+    CONF_TRACTIVE_LIGHT,
     CONF_TRACTIVE_LIVE,
     CONF_WALK_LOCATION,
     CONF_WEIGHT,
@@ -189,6 +190,7 @@ class PetManagerOptionsFlow(config_entries.OptionsFlow):
             collar = cleaned.get(CONF_TRACTIVE_DEVICE)
             if not collar:
                 cleaned.pop(CONF_TRACTIVE_LIVE, None)
+                cleaned.pop(CONF_TRACTIVE_LIGHT, None)
             if (
                 collar
                 and not cleaned.get(CONF_TRACKER)
@@ -234,6 +236,9 @@ class PetManagerOptionsFlow(config_entries.OptionsFlow):
             ),
             vol.Optional(
                 CONF_TRACTIVE_LIVE, default=current.get(CONF_TRACTIVE_LIVE, True)
+            ): selector.BooleanSelector(),
+            vol.Optional(
+                CONF_TRACTIVE_LIGHT, default=current.get(CONF_TRACTIVE_LIGHT, True)
             ): selector.BooleanSelector(),
             option_key(CONF_TRACKER): entity,
             option_key(CONF_WALK_LOCATION): entity,

@@ -45,6 +45,7 @@
         "data": {
           "tractive_device": "Collier Tractive Plus",
           "tractive_live": "Suivi en direct pendant les promenades",
+          "tractive_light": "Lumière automatique la nuit",
           "tracker": "Traceur GPS de l'animal (repli)",
           "walk_location": "Position GPS prioritaire pour les promenades",
           "tracker_battery": "Batterie du traceur",
@@ -60,7 +61,8 @@
         },
         "data_description": {
           "tractive_device": "Relie d'un coup la position, la batterie et l'activité du collier. Les champs plus bas restent là pour choisir d'autres entités.",
-          "tractive_live": "Allume le suivi en direct au départ et l'éteint à la fin. Le collier consomme plus de batterie."
+          "tractive_live": "Allume le suivi en direct au départ et l'éteint à la fin. Le collier consomme plus de batterie.",
+          "tractive_light": "Pendant une promenade après le coucher du soleil, éclaire le collier tant que l'animal est dans une zone de Home Assistant autre que la maison, puis l'éteint."
         }
       }
     },
@@ -228,6 +230,9 @@
     }
   },
   "exceptions": {
+    "collar_unavailable": {
+      "message": "Le son et la lumière de ce collier ne sont pas disponibles pour l'instant."
+    },
     "unknown_pet": {
       "message": "Animal inconnu : {pet_id}."
     },
@@ -573,6 +578,28 @@
         "event_id": {
           "name": "Identifiant de la promenade",
           "description": "Identifiant facultatif (par défaut : promenade en cours, sinon dernière promenade)."
+        }
+      }
+    },
+    "set_collar": {
+      "name": "Commandes du collier",
+      "description": "Allume ou éteint le son, la lumière ou le suivi en direct du collier Tractive relié.",
+      "fields": {
+        "pet_id": {
+          "name": "Identifiant de l'animal",
+          "description": "Identifiant unique de l'animal."
+        },
+        "buzzer": {
+          "name": "Son",
+          "description": "Activé pour faire sonner le collier, désactivé pour l'arrêter."
+        },
+        "led": {
+          "name": "Lumière",
+          "description": "Activé pour allumer le collier, désactivé pour l'éteindre."
+        },
+        "live": {
+          "name": "Suivi en direct",
+          "description": "Activé pour des positions fréquentes (consomme plus de batterie), désactivé pour l'arrêter."
         }
       }
     },
