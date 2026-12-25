@@ -102,6 +102,7 @@ SERVICES = (
     "delete_profile",
     "get_events",
     "get_walk_track",
+    "get_map",
     "export_summary",
 )
 
@@ -110,9 +111,9 @@ def _read_manifest_version() -> str:
     manifest_path = Path(__file__).parent / "manifest.json"
     try:
         data = json.loads(manifest_path.read_text(encoding="utf-8"))
-        return str(data.get("version", "0.12.0"))
+        return str(data.get("version", "0.13.0"))
     except (OSError, ValueError):
-        return "0.12.0"
+        return "0.13.0"
 
 
 def _delete_photo_file(www_path: str, pet_id: str) -> None:
@@ -295,6 +296,25 @@ def _pet_position(hass: HomeAssistant, pet: PetRuntimeData) -> dict[str, Any] | 
         if battery is not None and battery.state not in (STATE_UNKNOWN, STATE_UNAVAILABLE)
         else None,
     }
+
+
+def _map_zones(hass: HomeAssistant) -> list[dict[str, Any]]:
+    """Home Assistant zones, for the map."""
+    zones = []
+    for state in hass.states.async_all("zone"):
+        position = _coordinates(state)
+        if position is None:
+            continue
+        zones.append(
+            {
+                "name": state.name,
+                "latitude": position[0],
+                "longitude": position[1],
+                "radius": float(state.attributes.get("radius") or 0),
+                "home": state.entity_id == "zone.home",
+            }
+        )
+    return zones
 
 
 async def async_setup(hass: HomeAssistant, config: dict[str, Any]) -> bool:
@@ -893,6 +913,19 @@ def _register_services(hass: HomeAssistant) -> None:
             "potty_events": potty_events,
         }
 
+    async def get_map(call: ServiceCall) -> dict[str, Any]:
+        """Return the last collar position of every pet and the zones, walk or not."""
+        return {
+            "pets": [
+                {
+                    "pet_id": entry.data["pet_id"],
+                    "position": _pet_position(hass, entry.runtime_data),
+                }
+                for entry in hass.config_entries.async_loaded_entries(DOMAIN)
+            ],
+            "zones": _map_zones(hass),
+        }
+
     async def export_summary(call: ServiceCall) -> dict[str, Any]:
         """Generate a veterinary Markdown summary report for a pet."""
         pet = _get_pet(hass, call.data["pet_id"])
@@ -1068,6 +1101,13 @@ def _register_services(hass: HomeAssistant) -> None:
                 vol.Optional("event_id"): cv.string,
             }
         ),
+        supports_response=SupportsResponse.ONLY,
+    )
+    hass.services.async_register(
+        DOMAIN,
+        "get_map",
+        get_map,
+        schema=vol.Schema({}),
         supports_response=SupportsResponse.ONLY,
     )
     hass.services.async_register(

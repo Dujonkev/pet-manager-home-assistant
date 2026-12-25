@@ -576,6 +576,10 @@
         }
       }
     },
+    "get_map": {
+      "name": "Lire la carte",
+      "description": "Renvoie la dernière position du collier de chaque animal et les zones de Home Assistant."
+    },
     "export_summary": {
       "name": "Exporter le résumé vétérinaire",
       "description": "Génère un résumé vétérinaire en Markdown (tendance de poids, soins, alimentation et promenades).",

@@ -1,5 +1,13 @@
 # Journal des versions
 
+## 0.13.0 — application Android 2.3
+
+- **Carte à tout moment dans l'appli** : l'accueil montre où est l'animal grâce à son collier, même sans promenade. Un appui l'ouvre en plein écran.
+- **Vue satellite** : photos aériennes de l'IGN (France), en un appui depuis la carte ou dans les réglages. Ailleurs, la carte garde les rues.
+- **Zones de Home Assistant** sur la carte, avec leur nom et leur rayon. L'appli indique « Dans la zone Maison » ou la distance de la zone la plus proche. Le bouton **Zones** les masque.
+- **Précision du collier** affichée autour de l'animal.
+- Nouvelle action `pet_manager.get_map` : position des colliers et zones, avec ou sans promenade.
+
 ## 0.12.0 — application Android 2.2
 
 - **Collier Tractive Plus** : un seul réglage relie la position, la batterie et l'activité du collier à l'animal (**Configurer → Collier Tractive Plus**).

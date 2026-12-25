@@ -134,6 +134,7 @@ Domaine `pet_manager` ; `pet_id` est requis partout.
 | `update_profile` / `delete_profile` | Mettre à jour (photo JPEG validée) ou supprimer un profil |
 | `get_events` *(réponse)* | Renvoyer le journal filtré (sans tracé GPS) |
 | `get_walk_track` *(réponse)* | Renvoyer le tracé GPS et les coordonnées des besoins d'une promenade |
+| `get_map` *(réponse)* | Renvoyer la dernière position du collier de chaque animal et les zones |
 | `export_summary` *(réponse)* | Générer un résumé vétérinaire complet au format Markdown |
 
 ## 📱 Application Android
@@ -144,6 +145,7 @@ Domaine `pet_manager` ; `pet_id` est requis partout.
 
 ![Nouvelle icône et widgets de l'écran d'accueil](docs/appli-widgets.png)
 
+- **Carte à tout moment** : position du collier, **vue satellite** (photos IGN, France) et zones de Home Assistant.
 - **Carte en direct** pendant la promenade : votre position, celle du collier, la distance entre les deux et le trajet, enregistré même écran éteint.
 - **Trois widgets** pour l'écran d'accueil : Mon animal, Prochains soins et Promenade.
 - Santé, statistiques, journal et saisie rapide, en thème clair ou sombre, même hors ligne.

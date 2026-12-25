@@ -814,3 +814,34 @@ async def test_options_refuse_a_collar_without_position(hass):
     assert result["errors"] == {"tractive_device": "tractive_no_position"}
     result = await hass.config_entries.options.async_configure(flow["flow_id"], {})
     assert result["type"] == "create_entry"
+
+
+@pytest.mark.asyncio
+async def test_map_gives_positions_and_zones_without_a_walk(hass):
+    async def get_map():
+        return await hass.services.async_call(
+            DOMAIN, "get_map", {}, blocking=True, return_response=True
+        )
+
+    device_id = add_collar(hass)
+    await setup_pet(hass, options={"tractive_device": device_id})
+    hass.states.async_set(
+        "zone.jardin",
+        "0",
+        {"latitude": 43.56, "longitude": 6.98, "radius": 45, "friendly_name": "Jardin"},
+    )
+    assert (await get_map())["pets"] == [{"pet_id": "max", "position": None}]
+
+    move(hass, "device_tracker.collar", 43.55)
+    got = await get_map()
+    assert got["pets"][0]["position"]["latitude"] == 43.55
+    assert got["pets"][0]["position"]["gps_accuracy"] == 5
+    zones = {z["name"]: z for z in got["zones"]}
+    assert zones["Jardin"] == {
+        "name": "Jardin",
+        "latitude": 43.56,
+        "longitude": 6.98,
+        "radius": 45.0,
+        "home": False,
+    }
+    assert sum(z["home"] for z in got["zones"]) == 1

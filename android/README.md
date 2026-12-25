@@ -9,12 +9,25 @@ Petite application Android (Java, sans dépendance externe) pour piloter Pet Man
 - **Stats** : promenades, distance, besoins, nourriture et eau sur 7 ou 30 jours ;
 - **Journal** : filtre par type, plan de chaque promenade, modification et suppression ;
 - **notification** pendant la promenade et **raccourcis** (appui long sur l'icône) ;
+- **carte à tout moment** : position du collier, vue satellite et zones de Home Assistant ;
 - **carte en direct** pendant la promenade : téléphone, collier, trajet et distance entre les deux ;
 - **widgets** pour l'écran d'accueil : animal, prochains soins et promenade ;
 - **hors ligne** : dernières données consultables, actions de promenade gardées et envoyées au retour du réseau (Home Assistant note alors l'heure de l'envoi) ;
 - **sécurité** : HTTPS obligatoire, jeton et copie locale chiffrés avec **Android Keystore (AES/GCM)**.
 
 Elle utilise l'API REST de Home Assistant avec un jeton d'accès longue durée et nécessite Pet Manager **0.9.0 ou plus**.
+
+## Carte, satellite et zones
+
+![Carte satellite avec les zones, à l'accueil et en plein écran](../docs/appli-satellite.png)
+
+L'accueil montre la dernière position du collier. Un appui ouvre la carte en plein écran :
+
+- **Satellite / Plan** change le fond de carte, **Zones** affiche ou masque les zones de Home Assistant ;
+- **Tout voir** cadre l'animal et toutes les zones, **Recentrer** revient sur l'animal ;
+- hors promenade, l'appli ne relance pas le GPS du téléphone : elle utilise la dernière position déjà connue d'Android.
+
+Nécessite Pet Manager **0.13.0** dans Home Assistant pour la position du collier. Avec une version plus ancienne, seules les zones s'affichent.
 
 ## Carte en direct
 
@@ -44,7 +57,7 @@ Les données affichées sont une petite copie chiffrée, sans trajet ni position
 
 ## Plans et vie privée
 
-Le fond de carte des plans est téléchargé depuis [OpenStreetMap](https://www.openstreetmap.org/copyright), qui voit donc la zone affichée. Choisissez **Tracé seul** dans les réglages pour ne rien demander à ce site.
+Le fond de carte des plans est téléchargé depuis [OpenStreetMap](https://www.openstreetmap.org/copyright), et celui de la vue satellite depuis la [Géoplateforme de l'IGN](https://geoservices.ign.fr). Ces sites voient donc la zone affichée. Choisissez **Aucun** dans les réglages pour ne rien leur demander.
 
 Icônes : [Material Icons](https://github.com/google/material-design-icons) (licence Apache 2.0).
 
