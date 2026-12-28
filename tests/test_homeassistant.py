@@ -1018,12 +1018,10 @@ async def test_legacy_www_photo_migrated_on_setup_and_deleted_on_remove_entry(ha
 
 
 @pytest.mark.asyncio
-async def test_profile_services_require_admin(hass):
-    from homeassistant.auth.const import GROUP_ID_ADMIN, GROUP_ID_USER
-
+async def test_profile_services_require_admin(hass, hass_read_only_user, hass_admin_user):
     await setup_pet(hass)
-    non_admin = await hass.auth.async_create_user("Non Admin", group_ids=[GROUP_ID_USER])
-    admin = await hass.auth.async_create_user("Admin", group_ids=[GROUP_ID_ADMIN])
+    non_admin = hass_read_only_user
+    admin = hass_admin_user
 
     # Non-admin users cannot rewrite or delete a pet config entry
     with pytest.raises(Unauthorized):
