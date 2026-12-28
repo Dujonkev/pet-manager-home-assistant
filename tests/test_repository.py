@@ -28,7 +28,7 @@ class PetManagerRepositoryTests(unittest.TestCase):
     def test_manifest_version_domain_and_standards(self):
         manifest = json.loads((COMPONENT / "manifest.json").read_text(encoding="utf-8"))
         self.assertEqual(manifest["domain"], "pet_manager")
-        self.assertEqual(manifest["version"], "0.14.0")
+        self.assertEqual(manifest["version"], "0.14.1")
         self.assertIn("frontend", manifest.get("after_dependencies", []))
         self.assertIn("custom_components.pet_manager", manifest.get("loggers", []))
 
@@ -47,6 +47,7 @@ class PetManagerRepositoryTests(unittest.TestCase):
             "device_tracker.py",
             "diagnostics.py",
             "helpers.py",
+            "image.py",
             "models.py",
             "repairs.py",
             "sensor.py",
@@ -63,6 +64,7 @@ class PetManagerRepositoryTests(unittest.TestCase):
             "button.py",
             "calendar.py",
             "device_tracker.py",
+            "image.py",
         ):
             source = (COMPONENT / platform).read_text(encoding="utf-8")
             self.assertIn("PARALLEL_UPDATES = 0", source, platform)
@@ -90,6 +92,11 @@ class PetManagerRepositoryTests(unittest.TestCase):
         self.assertIn("async_add_executor_job(card_path.is_file)", source)
         self.assertIn("ServiceValidationError", source)
         self.assertNotIn("vol.Invalid(", source)
+        self.assertIn("async_register_admin_service", source)
+        self.assertIn("async def async_remove_entry", source)
+
+        helpers_source = (COMPONENT / "helpers.py").read_text(encoding="utf-8")
+        self.assertNotIn(".resolve(", helpers_source)
 
     def test_care_reminders_are_scheduled_and_locked(self):
         source = (COMPONENT / "__init__.py").read_text(encoding="utf-8")

@@ -8,12 +8,14 @@ from homeassistant.const import Platform
 from homeassistant.helpers.device_registry import DeviceInfo
 
 DOMAIN = "pet_manager"
+PHOTOS_DIR = DOMAIN
 PLATFORMS: list[Platform] = [
     Platform.SENSOR,
     Platform.BINARY_SENSOR,
     Platform.BUTTON,
     Platform.CALENDAR,
     Platform.DEVICE_TRACKER,
+    Platform.IMAGE,
 ]
 
 CONF_NAME = "name"

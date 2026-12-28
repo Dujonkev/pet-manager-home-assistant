@@ -39,6 +39,11 @@
         "default": "mdi:emoticon-poop"
       }
     },
+    "image": {
+      "photo": {
+        "default": "mdi:image"
+      }
+    },
     "sensor": {
       "profile": {
         "default": "mdi:paw"

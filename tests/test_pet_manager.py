@@ -6,7 +6,6 @@ import base64
 from datetime import UTC, date, datetime, timedelta
 import importlib.util
 from pathlib import Path
-import tempfile
 import unittest
 
 HELPERS_PATH = (
@@ -101,61 +100,57 @@ class PetManagerHelperTests(unittest.TestCase):
         self.assertIsNone(helpers.parse_datetime_utc(None))
 
     def test_validate_photo_input_security(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            www_dir = Path(tmp) / "pet_manager"
-            www_dir.mkdir()
+        # Valid JPEG magic bytes (pure in-memory validation, no filesystem path)
+        valid_jpeg = b"\xff\xd8\xff\xe0" + b"\x00" * 32
+        b64_ok = "data:image/jpeg;base64," + base64.b64encode(valid_jpeg).decode()
+        url, raw = helpers.validate_photo_input(b64_ok, "max")
+        self.assertEqual(url, "")
+        self.assertEqual(raw, valid_jpeg)
 
-            # Valid JPEG magic bytes
-            valid_jpeg = b"\xff\xd8\xff\xe0" + b"\x00" * 32
-            b64_ok = "data:image/jpeg;base64," + base64.b64encode(valid_jpeg).decode()
-            url, raw = helpers.validate_photo_input(b64_ok, www_dir, "max")
-            self.assertEqual(url, "/local/pet_manager/max.jpg")
-            self.assertEqual(raw, valid_jpeg)
+        # Empty clears photo
+        self.assertEqual(helpers.validate_photo_input("", "max"), ("", None))
 
-            # Empty clears photo
-            self.assertEqual(helpers.validate_photo_input("", www_dir, "max"), ("", None))
+        # Safe URL prefixes allowed
+        self.assertEqual(
+            helpers.validate_photo_input("/local/pets/max.jpg", "max"),
+            ("/local/pets/max.jpg", None),
+        )
+        self.assertEqual(
+            helpers.validate_photo_input("https://example.com/max.jpg", "max"),
+            ("https://example.com/max.jpg", None),
+        )
 
-            # Safe URL prefixes allowed
-            self.assertEqual(
-                helpers.validate_photo_input("/local/pets/max.jpg", www_dir, "max"),
-                ("/local/pets/max.jpg", None),
-            )
-            self.assertEqual(
-                helpers.validate_photo_input("https://example.com/max.jpg", www_dir, "max"),
-                ("https://example.com/max.jpg", None),
-            )
+        # Non-JPEG disguised as JPEG data URI rejected
+        fake_svg = b"<svg xmlns='http://www.w3.org/2000/svg'/>"
+        b64_fake = "data:image/jpeg;base64," + base64.b64encode(fake_svg).decode()
+        with self.assertRaises(helpers.PhotoValidationError) as ctx:
+            helpers.validate_photo_input(b64_fake, "max")
+        self.assertEqual(ctx.exception.translation_key, "invalid_photo_jpeg")
 
-            # Non-JPEG disguised as JPEG data URI rejected
-            fake_svg = b"<svg xmlns='http://www.w3.org/2000/svg'/>"
-            b64_fake = "data:image/jpeg;base64," + base64.b64encode(fake_svg).decode()
-            with self.assertRaises(helpers.PhotoValidationError) as ctx:
-                helpers.validate_photo_input(b64_fake, www_dir, "max")
-            self.assertEqual(ctx.exception.translation_key, "invalid_photo_jpeg")
+        # Oversized JPEG (> 2 MB) rejected
+        huge_jpeg = b"\xff\xd8\xff" + b"\x00" * (2 * 1024 * 1024 + 10)
+        b64_huge = "data:image/jpeg;base64," + base64.b64encode(huge_jpeg).decode()
+        with self.assertRaises(helpers.PhotoValidationError) as ctx:
+            helpers.validate_photo_input(b64_huge, "max")
+        self.assertEqual(ctx.exception.translation_key, "photo_too_large")
 
-            # Oversized JPEG (> 2 MB) rejected
-            huge_jpeg = b"\xff\xd8\xff" + b"\x00" * (2 * 1024 * 1024 + 10)
-            b64_huge = "data:image/jpeg;base64," + base64.b64encode(huge_jpeg).decode()
-            with self.assertRaises(helpers.PhotoValidationError) as ctx:
-                helpers.validate_photo_input(b64_huge, www_dir, "max")
-            self.assertEqual(ctx.exception.translation_key, "photo_too_large")
+        # Path traversal in pet_id rejected
+        with self.assertRaises(helpers.PhotoValidationError) as ctx:
+            helpers.validate_photo_input(b64_ok, "../escape")
+        self.assertEqual(ctx.exception.translation_key, "invalid_photo_path")
 
-            # Path traversal in pet_id rejected
-            with self.assertRaises(helpers.PhotoValidationError) as ctx:
-                helpers.validate_photo_input(b64_ok, www_dir, "../escape")
-            self.assertEqual(ctx.exception.translation_key, "invalid_photo_path")
-
-            # Unsafe URL schemes & path traversal rejected
-            for bad_url in (
-                "javascript:alert(1)",
-                "data:image/svg+xml;base64,PHN2Zz4=",
-                "http://insecure.example.com/a.jpg",
-                "file:///etc/passwd",
-                "/local/../secrets.yaml",
-                "https://example.com/a.jpg\r\nInjected: 1",
-            ):
-                with self.assertRaises(helpers.PhotoValidationError, msg=bad_url) as ctx:
-                    helpers.validate_photo_input(bad_url, www_dir, "max")
-                self.assertEqual(ctx.exception.translation_key, "invalid_photo_url")
+        # Unsafe URL schemes & path traversal rejected
+        for bad_url in (
+            "javascript:alert(1)",
+            "data:image/svg+xml;base64,PHN2Zz4=",
+            "http://insecure.example.com/a.jpg",
+            "file:///etc/passwd",
+            "/local/../secrets.yaml",
+            "https://example.com/a.jpg\r\nInjected: 1",
+        ):
+            with self.assertRaises(helpers.PhotoValidationError, msg=bad_url) as ctx:
+                helpers.validate_photo_input(bad_url, "max")
+            self.assertEqual(ctx.exception.translation_key, "invalid_photo_url")
 
     def test_cap_exposed_records_bounds_size_and_strips_track(self):
         records = [

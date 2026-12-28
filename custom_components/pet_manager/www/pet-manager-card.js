@@ -362,7 +362,7 @@ class PetManagerCard extends HTMLElement {
       this._sig = null;
     }
     const found = this._collect();
-    const sig = [found.profile, found.events, found.walk, ...found.shared];
+    const sig = [found.profile, found.events, found.walk, found.photo, ...found.shared];
     if (this._sig && sig.length === this._sig.length && sig.every((s, i) => s === this._sig[i])) {
       return;
     }
@@ -511,6 +511,7 @@ class PetManagerCard extends HTMLElement {
     let profile = cfg.profile_entity ? all[cfg.profile_entity] : null;
     let events = cfg.events_entity ? all[cfg.events_entity] : null;
     let walk = cfg.walk_entity ? all[cfg.walk_entity] : null;
+    let photo = cfg.photo_entity ? all[cfg.photo_entity] : null;
     const shared = [];
     const sharedIds =
       Array.isArray(cfg.shared_entities) && cfg.shared_entities.length
@@ -520,7 +521,8 @@ class PetManagerCard extends HTMLElement {
       const s = all[id];
       const a = s.attributes || {};
       if (a.pet_id === pet) {
-        if (!profile && "species" in a) profile = s;
+        if (!photo && id.startsWith("image.")) photo = s;
+        else if (!profile && "species" in a) profile = s;
         else if (!events && Array.isArray(a.records)) events = s;
         else if (!walk && "walk_active" in a) walk = s;
       } else if (!sharedIds && a.pet_manager_pet_id === pet && a.source_entity) {
@@ -531,7 +533,7 @@ class PetManagerCard extends HTMLElement {
       walk = all[`sensor.${pet}_current_walk`] || all[`sensor.${pet}_promenade_en_cours`] || null;
     }
     if (sharedIds) sharedIds.forEach((id) => all[id] && shared.push(all[id]));
-    return { profile, events, walk, shared };
+    return { profile, events, walk, photo, shared };
   }
 
   async _fetchFullEvents() {
@@ -859,9 +861,17 @@ class PetManagerCard extends HTMLElement {
 
     // Header
     const species = t.species[p.species] || t.species.other;
+    const photoState = this._found.photo;
+    const photoUrl =
+      (photoState &&
+        photoState.state !== "unknown" &&
+        photoState.state !== "unavailable" &&
+        photoState.attributes?.entity_picture) ||
+      p.photo ||
+      "";
     this.$("hero").innerHTML =
-      (p.photo
-        ? `<img class="avatar" src="${e(p.photo)}" alt="${e(p.name || pet)}">`
+      (photoUrl
+        ? `<img class="avatar" src="${e(photoUrl)}" alt="${e(p.name || pet)}">`
         : `<div class="avatar">🐾</div>`) +
       `<div><h2>${e(p.name || profile?.state || pet)}</h2><div class="sub muted">${species}${p.breed ? " · " + e(p.breed) : ""}</div>` +
       `<span class="pill">${p.birth_date ? `${t.born_on} ${e(this.date(p.birth_date))}` : t.pet_profile}</span></div>`;

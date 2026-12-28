@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
-from pathlib import Path
 from typing import Any
 
 import voluptuous as vol
@@ -85,12 +84,15 @@ class PetManagerConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             pet_id = slugify_pet_id(user_input[CONF_NAME])
             photo = user_input.get(CONF_PHOTO)
             if photo:
-                www_dir = Path(self.hass.config.path("www", "pet_manager"))
                 try:
-                    stored_photo, _ = validate_photo_input(photo, www_dir, pet_id)
-                    user_input = {**user_input, CONF_PHOTO: stored_photo}
+                    stored_photo, image_bytes = validate_photo_input(photo, pet_id)
                 except PhotoValidationError as err:
                     errors[CONF_PHOTO] = err.translation_key
+                else:
+                    if image_bytes is not None:
+                        errors[CONF_PHOTO] = "invalid_photo_url"
+                    else:
+                        user_input = {**user_input, CONF_PHOTO: stored_photo}
 
             if not errors:
                 await self.async_set_unique_id(pet_id)
@@ -132,12 +134,15 @@ class PetManagerConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 
             photo = user_input.get(CONF_PHOTO, "")
             if photo:
-                www_dir = Path(self.hass.config.path("www", "pet_manager"))
                 try:
-                    stored_photo, _ = validate_photo_input(photo, www_dir, pet_id)
-                    updated[CONF_PHOTO] = stored_photo
+                    stored_photo, image_bytes = validate_photo_input(photo, pet_id)
                 except PhotoValidationError as err:
                     errors[CONF_PHOTO] = err.translation_key
+                else:
+                    if image_bytes is not None:
+                        errors[CONF_PHOTO] = "invalid_photo_url"
+                    else:
+                        updated[CONF_PHOTO] = stored_photo
             else:
                 updated.pop(CONF_PHOTO, None)
 

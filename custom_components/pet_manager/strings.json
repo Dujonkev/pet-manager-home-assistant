@@ -141,6 +141,11 @@
         "name": "Poop ({timestamp})"
       }
     },
+    "image": {
+      "photo": {
+        "name": "Photo"
+      }
+    },
     "sensor": {
       "profile": {
         "name": "Profile"

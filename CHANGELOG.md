@@ -1,5 +1,11 @@
 # Journal des versions
 
+## 0.14.1
+
+- **Photos privées et authentifiées** : les photos envoyées ne sont plus enregistrées dans `/config/www/pet_manager/` (accessible sans connexion via `/local/`). Elles sont déplacées automatiquement au démarrage vers `/config/pet_manager/` et servies par une nouvelle entité `image` authentifiée (utilisée par la carte Home Assistant). La suppression d'un animal depuis la page Intégrations supprime désormais aussi sa photo et son journal.
+- **Événements système** : les résolutions de chemins sur disque liées aux photos s'exécutent uniquement dans l'exécuteur et plus sur la boucle d'événements.
+- **Droits d'administration** : les actions `pet_manager.update_profile` et `pet_manager.delete_profile` sont désormais réservées aux administrateurs Home Assistant (`async_register_admin_service`).
+
 ## 0.14.0 — application Android 2.4
 
 - **Son et lumière du collier dans l'appli** : boutons **Faire sonner** et **Lumière** sur la carte plein écran, pendant une promenade ou non, et sur la carte de l'accueil. Ils apparaissent quand un collier Tractive Plus est relié à l'animal.

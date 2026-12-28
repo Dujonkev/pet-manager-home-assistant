@@ -17,8 +17,10 @@ import voluptuous as vol
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 try:
+    from homeassistant.components.image import async_get_image
     from homeassistant.config_entries import ConfigEntryState
-    from homeassistant.exceptions import ServiceValidationError
+    from homeassistant.core import Context
+    from homeassistant.exceptions import ServiceValidationError, Unauthorized
     from homeassistant.helpers import (
         device_registry as dr,
         entity_registry as er,
@@ -28,6 +30,7 @@ try:
     from homeassistant.util import dt as dt_util
     from pytest_homeassistant_custom_component.common import (
         MockConfigEntry,
+        MockUser,
         async_fire_time_changed,
     )
 
@@ -117,7 +120,7 @@ async def test_reconfigure_flow_updates_pet_profile(hass, monkeypatch):
             "species": "dog",
             "breed": "Labrador",
             "birth_date": "2022-05-10",
-            "photo": "/local/pet_manager/max.jpg",
+            "photo": "/local/pets/max.jpg",
         },
     )
     assert updated["type"] == "abort"
@@ -196,6 +199,15 @@ async def test_event_create_edit_clear_due_date_and_delete(hass):
     assert all(r["id"] != record["id"] for r in event_sensor(hass).attributes["records"])
 
 
+def _read_bytes_if_exists(path: Path) -> bytes | None:
+    return path.read_bytes() if path.is_file() else None
+
+
+def _write_bytes_with_parents(path: Path, data: bytes) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(data)
+
+
 @pytest.mark.asyncio
 async def test_profile_update_service_and_photo_validation(hass):
     entry = await setup_pet(hass)
@@ -228,8 +240,9 @@ async def test_profile_update_service_and_photo_validation(hass):
             blocking=True,
         )
 
-    # Valid JPEG accepted
-    good_b64 = "data:image/jpeg;base64," + base64.b64encode(b"\xff\xd8\xff\xe0test").decode()
+    # Valid JPEG accepted, stored privately outside www, and served by image entity
+    raw_jpeg = b"\xff\xd8\xff\xe0test"
+    good_b64 = "data:image/jpeg;base64," + base64.b64encode(raw_jpeg).decode()
     await hass.services.async_call(
         DOMAIN,
         "update_profile",
@@ -237,7 +250,23 @@ async def test_profile_update_service_and_photo_validation(hass):
         blocking=True,
     )
     await hass.async_block_till_done()
-    assert entry.data["photo"] == "/local/pet_manager/max.jpg"
+    private_photo = Path(hass.config.path("pet_manager", "max.jpg"))
+    public_photo = Path(hass.config.path("www", "pet_manager", "max.jpg"))
+    assert await hass.async_add_executor_job(_read_bytes_if_exists, private_photo) == raw_jpeg
+    assert await hass.async_add_executor_job(_read_bytes_if_exists, public_photo) is None
+    assert "photo" not in entry.data
+
+    photo_entity_id = next(
+        eid
+        for eid in hass.states.async_entity_ids("image")
+        if hass.states.get(eid).attributes.get("pet_id") == "max"
+    )
+    photo_state = hass.states.get(photo_entity_id)
+    assert photo_state.state not in ("unknown", "unavailable")
+    assert photo_state.attributes["entity_picture"].startswith("/api/image_proxy/")
+    served = await async_get_image(hass, photo_entity_id)
+    assert served.content == raw_jpeg
+    assert served.content_type == "image/jpeg"
 
 
 @pytest.mark.asyncio
@@ -960,3 +989,82 @@ async def test_map_gives_positions_and_zones_without_a_walk(hass):
         "home": False,
     }
     assert sum(z["home"] for z in got["zones"]) == 1
+
+
+@pytest.mark.asyncio
+async def test_legacy_www_photo_migrated_on_setup_and_deleted_on_remove_entry(hass):
+    legacy_photo = Path(hass.config.path("www", "pet_manager", "max.jpg"))
+    raw_jpeg = b"\xff\xd8\xff\xe0migrated"
+    await hass.async_add_executor_job(_write_bytes_with_parents, legacy_photo, raw_jpeg)
+
+    entry = await setup_pet(hass, extra_data={"photo": "/local/pet_manager/max.jpg"})
+    private_photo = Path(hass.config.path("pet_manager", "max.jpg"))
+    assert await hass.async_add_executor_job(_read_bytes_if_exists, legacy_photo) is None
+    assert await hass.async_add_executor_job(_read_bytes_if_exists, private_photo) == raw_jpeg
+    assert "photo" not in entry.data
+
+    photo_entity_id = next(
+        eid
+        for eid in hass.states.async_entity_ids("image")
+        if hass.states.get(eid).attributes.get("pet_id") == "max"
+    )
+    served = await async_get_image(hass, photo_entity_id)
+    assert served.content == raw_jpeg
+
+    # Removing the config entry from the integrations page cleans up the private photo
+    await hass.config_entries.async_remove(entry.entry_id)
+    await hass.async_block_till_done()
+    assert await hass.async_add_executor_job(_read_bytes_if_exists, private_photo) is None
+
+
+@pytest.mark.asyncio
+async def test_profile_services_require_admin(hass):
+    await setup_pet(hass)
+    non_admin = MockUser(is_admin=False).add_to_hass(hass)
+    admin = MockUser(is_admin=True).add_to_hass(hass)
+
+    # Non-admin users cannot rewrite or delete a pet config entry
+    with pytest.raises(Unauthorized):
+        await hass.services.async_call(
+            DOMAIN,
+            "update_profile",
+            {"pet_id": "max", "name": "Hacked"},
+            blocking=True,
+            context=Context(user_id=non_admin.id),
+        )
+    with pytest.raises(Unauthorized):
+        await hass.services.async_call(
+            DOMAIN,
+            "delete_profile",
+            {"pet_id": "max"},
+            blocking=True,
+            context=Context(user_id=non_admin.id),
+        )
+
+    # Non-admin users can still use regular logging services
+    await hass.services.async_call(
+        DOMAIN,
+        "log_meal",
+        {"pet_id": "max", "amount_g": 100},
+        blocking=True,
+        context=Context(user_id=non_admin.id),
+    )
+
+    # Admin users can update and delete profiles
+    await hass.services.async_call(
+        DOMAIN,
+        "update_profile",
+        {"pet_id": "max", "name": "Max Admin"},
+        blocking=True,
+        context=Context(user_id=admin.id),
+    )
+    await hass.async_block_till_done()
+    await hass.services.async_call(
+        DOMAIN,
+        "delete_profile",
+        {"pet_id": "max"},
+        blocking=True,
+        context=Context(user_id=admin.id),
+    )
+    await hass.async_block_till_done()
+    assert hass.config_entries.async_entries(DOMAIN) == []

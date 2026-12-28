@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
-from datetime import date, datetime, timedelta
+import contextlib
+from datetime import UTC, date, datetime, timedelta
 import json
 import logging
 from pathlib import Path
+import shutil
 from typing import Any
 import uuid
 
@@ -29,11 +31,12 @@ from homeassistant.helpers import config_validation as cv, entity_registry as er
 from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.helpers.event import (
     async_track_state_change_event,
-    async_track_time_interval,
     async_track_time_change,
+    async_track_time_interval,
 )
-from homeassistant.helpers.sun import is_up
+from homeassistant.helpers.service import async_register_admin_service
 from homeassistant.helpers.storage import Store
+from homeassistant.helpers.sun import is_up
 from homeassistant.util import dt as dt_util
 
 from .const import (
@@ -45,6 +48,7 @@ from .const import (
     CONF_TRACTIVE_LIVE,
     CONF_WALK_LOCATION,
     DOMAIN,
+    PHOTOS_DIR,
     PLATFORMS,
     SIGNAL_UPDATE,
     STORAGE_VERSION,
@@ -78,6 +82,7 @@ __all__ = [
     "PetManagerConfigEntry",
     "PetRuntimeData",
     "add_track_point",
+    "async_remove_entry",
     "async_setup",
     "async_setup_entry",
     "async_unload_entry",
@@ -123,22 +128,60 @@ def _read_manifest_version() -> str:
     manifest_path = Path(__file__).parent / "manifest.json"
     try:
         data = json.loads(manifest_path.read_text(encoding="utf-8"))
-        return str(data.get("version", "0.14.0"))
+        return str(data.get("version", "0.14.1"))
     except (OSError, ValueError):
-        return "0.14.0"
+        return "0.14.1"
 
 
-def _delete_photo_file(www_path: str, pet_id: str) -> None:
-    """Delete a pet photo from the www dir (runs in the executor)."""
-    www_dir = Path(www_path).resolve()
-    photo_path = (www_dir / f"{pet_id}.jpg").resolve()
-    if photo_path.is_relative_to(www_dir):
-        photo_path.unlink(missing_ok=True)
+def _resolve_photo_path(photos_path: str, pet_id: str) -> Path:
+    """Resolve and confine `<photos_path>/<pet_id>.jpg` (runs in the executor)."""
+    photos_dir = Path(photos_path).resolve()
+    photo_path = (photos_dir / f"{pet_id}.jpg").resolve()
+    if not photo_path.is_relative_to(photos_dir):
+        raise PhotoValidationError("invalid_photo_path", "Target photo path escapes photos dir.")
+    return photo_path
 
 
-def _write_photo_file(photo_path: Path, image_bytes: bytes) -> None:
+def _delete_photo_file(photos_path: str, pet_id: str) -> None:
+    """Delete a pet photo from disk (runs in the executor)."""
+    try:
+        photo_path = _resolve_photo_path(photos_path, pet_id)
+    except PhotoValidationError:
+        return
+    photo_path.unlink(missing_ok=True)
+
+
+def _write_photo_file(photos_path: str, pet_id: str, image_bytes: bytes) -> None:
+    """Write a private pet photo to disk (runs in the executor)."""
+    photo_path = _resolve_photo_path(photos_path, pet_id)
     photo_path.parent.mkdir(parents=True, exist_ok=True)
     photo_path.write_bytes(image_bytes)
+
+
+def _prepare_pet_photo(legacy_www_path: str, photos_path: str, pet_id: str) -> datetime | None:
+    """Migrate any legacy public www photo to private storage and return mtime (runs in executor)."""
+    try:
+        dest_path = _resolve_photo_path(photos_path, pet_id)
+    except PhotoValidationError:
+        return None
+
+    try:
+        legacy_path = _resolve_photo_path(legacy_www_path, pet_id)
+    except PhotoValidationError:
+        legacy_path = None
+
+    if legacy_path is not None and legacy_path.is_file():
+        if not dest_path.is_file():
+            dest_path.parent.mkdir(parents=True, exist_ok=True)
+            shutil.move(str(legacy_path), str(dest_path))
+        else:
+            legacy_path.unlink(missing_ok=True)
+        with contextlib.suppress(OSError):
+            legacy_path.parent.rmdir()
+
+    if dest_path.is_file():
+        return datetime.fromtimestamp(dest_path.stat().st_mtime, tz=UTC)
+    return None
 
 
 def _get_loaded_pets(hass: HomeAssistant) -> list[PetRuntimeData]:
@@ -450,11 +493,22 @@ async def async_setup_entry(hass: HomeAssistant, entry: PetManagerConfigEntry) -
         saved["records"] = records
         await store.async_save(saved)
 
+    photo_updated = await hass.async_add_executor_job(
+        _prepare_pet_photo,
+        hass.config.path("www", DOMAIN),
+        hass.config.path(PHOTOS_DIR),
+        pet_id,
+    )
+    if entry.data.get("photo") == f"/local/pet_manager/{pet_id}.jpg":
+        cleaned_data = {k: v for k, v in entry.data.items() if k != "photo"}
+        hass.config_entries.async_update_entry(entry, data=cleaned_data)
+
     pet = PetRuntimeData(
         entry=entry,
         store=store,
         records=records,
         active_walk=saved.get("active_walk"),
+        photo_updated=photo_updated,
     )
     entry.runtime_data = pet
 
@@ -486,6 +540,16 @@ async def async_unload_entry(hass: HomeAssistant, entry: PetManagerConfigEntry) 
                 await pet.store.async_save(pet.serialize())
         async_clear_linked_entity_issues(hass, entry)
     return unloaded
+
+
+async def async_remove_entry(hass: HomeAssistant, entry: PetManagerConfigEntry) -> None:
+    """Clean up private photo and storage when a pet config entry is removed."""
+    pet_id = entry.data.get("pet_id")
+    if not pet_id:
+        return
+    await hass.async_add_executor_job(_delete_photo_file, hass.config.path(PHOTOS_DIR), pet_id)
+    store: Store[dict[str, Any]] = Store(hass, STORAGE_VERSION, f"{DOMAIN}_{pet_id}")
+    await store.async_remove()
 
 
 async def _async_check_pet_care_reminders(
@@ -717,28 +781,46 @@ def _register_services(hass: HomeAssistant) -> None:
     async def update_profile(call: ServiceCall) -> None:
         pet = _get_pet(hass, call.data["pet_id"])
         entry = pet.entry
+        pet_id = entry.data["pet_id"]
         updated = dict(entry.data)
         for key in ("name", "species", "breed", "birth_date", "weight_kg"):
             if key in call.data:
                 updated[key] = call.data[key]
+        photo_changed = False
         if "photo" in call.data:
-            www_dir = Path(hass.config.path("www", "pet_manager"))
             try:
-                stored_photo, image_bytes = validate_photo_input(
-                    call.data["photo"], www_dir, entry.data["pet_id"]
-                )
+                stored_photo, image_bytes = validate_photo_input(call.data["photo"], pet_id)
             except PhotoValidationError as err:
                 raise ServiceValidationError(
                     translation_domain=DOMAIN,
                     translation_key=err.translation_key,
                 ) from err
+            photos_path = hass.config.path(PHOTOS_DIR)
             if image_bytes is not None:
-                photo_path = (www_dir / f"{entry.data['pet_id']}.jpg").resolve()
-                await hass.async_add_executor_job(_write_photo_file, photo_path, image_bytes)
-            updated["photo"] = stored_photo
+                try:
+                    await hass.async_add_executor_job(
+                        _write_photo_file, photos_path, pet_id, image_bytes
+                    )
+                except PhotoValidationError as err:
+                    raise ServiceValidationError(
+                        translation_domain=DOMAIN,
+                        translation_key=err.translation_key,
+                    ) from err
+                updated.pop("photo", None)
+                pet.photo_updated = dt_util.utcnow()
+            else:
+                await hass.async_add_executor_job(_delete_photo_file, photos_path, pet_id)
+                pet.photo_updated = None
+                if stored_photo:
+                    updated["photo"] = stored_photo
+                else:
+                    updated.pop("photo", None)
+            photo_changed = True
         hass.config_entries.async_update_entry(
             entry, data=updated, title=updated.get("name", entry.title)
         )
+        if photo_changed:
+            async_dispatcher_send(hass, f"{SIGNAL_UPDATE}_{pet_id}")
 
     async def delete_profile(call: ServiceCall) -> None:
         pet = _get_pet(hass, call.data["pet_id"])
@@ -746,14 +828,8 @@ def _register_services(hass: HomeAssistant) -> None:
         for record in list(pet.records):
             if record.get("type") == "health_event" and record.get("reminder_sent"):
                 await dismiss_reminder(pet, record)
-        photo = entry.data.get("photo", "")
-        if photo == f"/local/pet_manager/{entry.data['pet_id']}.jpg":
-            await hass.async_add_executor_job(
-                _delete_photo_file, hass.config.path("www", "pet_manager"), entry.data["pet_id"]
-            )
         _stop_walk_tracking(pet)
         await hass.config_entries.async_remove(entry.entry_id)
-        await pet.store.async_remove()
 
     async def log_weight(call: ServiceCall) -> None:
         await add_record(call, "weight", "weight_kg")
@@ -1174,11 +1250,16 @@ def _register_services(hass: HomeAssistant) -> None:
         "set_collar": set_collar,
         "edit_event": edit_event,
         "delete_event": delete_event,
-        "update_profile": update_profile,
-        "delete_profile": delete_profile,
     }
     for name, handler in handlers.items():
         hass.services.async_register(DOMAIN, name, handler, schema=schemas[name])
+
+    admin_handlers = {
+        "update_profile": update_profile,
+        "delete_profile": delete_profile,
+    }
+    for name, handler in admin_handlers.items():
+        async_register_admin_service(hass, DOMAIN, name, handler, schema=schemas[name])
 
     hass.services.async_register(
         DOMAIN,

@@ -141,10 +141,19 @@ class PetProfileSensor(PetBaseSensor):
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
-        return {
+        attrs = {
             key: self.entry.data.get(key)
             for key in ("pet_id", "species", "breed", "birth_date", "weight_kg", "photo")
         }
+        if self.pet.photo_updated is not None and self.hass is not None:
+            photo_entity_id = er.async_get(self.hass).async_get_entity_id(
+                Platform.IMAGE, DOMAIN, f"{self.entry.data['pet_id']}_photo"
+            )
+            if photo_entity_id:
+                photo_state = self.hass.states.get(photo_entity_id)
+                if photo_state and (picture := photo_state.attributes.get("entity_picture")):
+                    attrs["photo"] = picture
+        return attrs
 
 
 class PetEventsSensor(PetBaseSensor):

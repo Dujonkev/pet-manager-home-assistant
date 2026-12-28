@@ -141,6 +141,11 @@
         "name": "Selles ({timestamp})"
       }
     },
+    "image": {
+      "photo": {
+        "name": "Photo"
+      }
+    },
     "sensor": {
       "profile": {
         "name": "Profil"

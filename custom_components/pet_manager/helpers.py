@@ -7,7 +7,6 @@ import binascii
 import contextlib
 from datetime import UTC, date, datetime, timedelta
 import math
-from pathlib import Path
 import re
 from typing import Any
 import unicodedata
@@ -24,6 +23,7 @@ TRACK_SHORT_JUMP_WINDOW_S = 10.0
 MAX_PHOTO_BYTES = 2 * 1024 * 1024
 JPEG_MAGIC = b"\xff\xd8\xff"
 MAX_EXPOSED_RECORDS = 50
+_SAFE_PET_ID_RE = re.compile(r"^[a-z0-9][a-z0-9_-]*$")
 
 
 class PhotoValidationError(ValueError):
@@ -139,10 +139,13 @@ def cap_exposed_records(
     return [strip_track(record) for record in recent]
 
 
-def validate_photo_input(photo: str, www_dir: Path, pet_id: str) -> tuple[str, bytes | None]:
+def validate_photo_input(photo: str, pet_id: str) -> tuple[str, bytes | None]:
     """Validate a profile photo (base64 JPEG upload or safe URL/local path).
 
-    Returns `(stored_url, raw_jpeg_bytes_or_none)`.
+    Performs pure in-memory validation only (no filesystem access on the event loop).
+    Returns `(stored_url, raw_jpeg_bytes_or_none)`. For base64 JPEG uploads,
+    `stored_url` is `""` because the image is stored privately outside `www`
+    and served through the authenticated `image` entity.
     Raises `PhotoValidationError` on invalid or unsafe input.
     """
     if not isinstance(photo, str):
@@ -162,12 +165,9 @@ def validate_photo_input(photo: str, www_dir: Path, pet_id: str) -> tuple[str, b
             raise PhotoValidationError("photo_too_large", "Photo exceeds 2 MB limit.")
         if len(image_bytes) < 3 or image_bytes[:3] != JPEG_MAGIC:
             raise PhotoValidationError("invalid_photo_jpeg", "Decoded bytes are not a valid JPEG.")
-
-        resolved_dir = www_dir.resolve()
-        target_path = (www_dir / f"{pet_id}.jpg").resolve()
-        if not target_path.is_relative_to(resolved_dir):
-            raise PhotoValidationError("invalid_photo_path", "Target photo path escapes www dir.")
-        return f"/local/pet_manager/{pet_id}.jpg", image_bytes
+        if not isinstance(pet_id, str) or not _SAFE_PET_ID_RE.fullmatch(pet_id):
+            raise PhotoValidationError("invalid_photo_path", "Invalid pet identifier for photo.")
+        return "", image_bytes
 
     stripped = photo.strip()
     if stripped.startswith("/local/"):
