@@ -388,6 +388,14 @@ class PetManagerCard extends HTMLElement {
   static getStubConfig() {
     return { pet_id: "my_pet" };
   }
+  static getConfigForm() {
+    return {
+      schema: [
+        { name: "pet_id", required: true, selector: { text: {} } },
+        { name: "title", selector: { text: {} } },
+      ],
+    };
+  }
 
   connectedCallback() {
     if (!this._timer) this._timer = setInterval(() => this._tickWalk(), 30000);
