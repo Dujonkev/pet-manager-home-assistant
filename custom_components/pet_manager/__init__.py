@@ -308,7 +308,9 @@ def _start_walk_tracking(hass: HomeAssistant, pet: PetRuntimeData) -> None:
                 "homeassistant", "update_entity", {"entity_id": pet_entity}, blocking=False
             )
 
-        pet.refresh_unsub = async_track_time_interval(hass, _refresh, COLLAR_REFRESH)
+        pet.refresh_unsub = async_track_time_interval(
+            hass, _refresh, COLLAR_REFRESH, cancel_on_shutdown=True
+        )
 
 
 async def _async_switch_collar(hass: HomeAssistant, entity_id: str, enabled: bool) -> None:

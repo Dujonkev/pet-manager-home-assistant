@@ -101,7 +101,12 @@ class PetCareOverdueBinarySensor(PetBaseBinarySensor):
     async def async_added_to_hass(self) -> None:
         await super().async_added_to_hass()
         self.async_on_remove(
-            async_track_time_interval(self.hass, self._handle_refresh, timedelta(hours=1))
+            async_track_time_interval(
+                self.hass,
+                self._handle_refresh,
+                timedelta(hours=1),
+                cancel_on_shutdown=True,
+            )
         )
 
     @callback
