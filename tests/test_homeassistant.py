@@ -994,11 +994,12 @@ async def test_map_gives_positions_and_zones_without_a_walk(hass):
 @pytest.mark.asyncio
 async def test_legacy_www_photo_migrated_on_setup_and_deleted_on_remove_entry(hass):
     legacy_photo = Path(hass.config.path("www", "pet_manager", "max.jpg"))
+    private_photo = Path(hass.config.path("pet_manager", "max.jpg"))
+    await hass.async_add_executor_job(private_photo.unlink, True)
     raw_jpeg = b"\xff\xd8\xff\xe0migrated"
     await hass.async_add_executor_job(_write_bytes_with_parents, legacy_photo, raw_jpeg)
 
     entry = await setup_pet(hass, extra_data={"photo": "/local/pet_manager/max.jpg"})
-    private_photo = Path(hass.config.path("pet_manager", "max.jpg"))
     assert await hass.async_add_executor_job(_read_bytes_if_exists, legacy_photo) is None
     assert await hass.async_add_executor_job(_read_bytes_if_exists, private_photo) == raw_jpeg
     assert "photo" not in entry.data
@@ -1019,9 +1020,11 @@ async def test_legacy_www_photo_migrated_on_setup_and_deleted_on_remove_entry(ha
 
 @pytest.mark.asyncio
 async def test_profile_services_require_admin(hass):
+    from homeassistant.auth.const import GROUP_ID_ADMIN, GROUP_ID_USER
+
     await setup_pet(hass)
-    non_admin = MockUser(is_admin=False).add_to_hass(hass)
-    admin = MockUser(is_admin=True).add_to_hass(hass)
+    non_admin = MockUser(group_ids=[GROUP_ID_USER]).add_to_hass(hass)
+    admin = MockUser(group_ids=[GROUP_ID_ADMIN]).add_to_hass(hass)
 
     # Non-admin users cannot rewrite or delete a pet config entry
     with pytest.raises(Unauthorized):
