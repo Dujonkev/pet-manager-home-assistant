@@ -30,7 +30,6 @@ try:
     from homeassistant.util import dt as dt_util
     from pytest_homeassistant_custom_component.common import (
         MockConfigEntry,
-        MockUser,
         async_fire_time_changed,
     )
 
@@ -1023,8 +1022,8 @@ async def test_profile_services_require_admin(hass):
     from homeassistant.auth.const import GROUP_ID_ADMIN, GROUP_ID_USER
 
     await setup_pet(hass)
-    non_admin = MockUser(group_ids=[GROUP_ID_USER]).add_to_hass(hass)
-    admin = MockUser(group_ids=[GROUP_ID_ADMIN]).add_to_hass(hass)
+    non_admin = await hass.auth.async_create_user("Non Admin", group_ids=[GROUP_ID_USER])
+    admin = await hass.auth.async_create_user("Admin", group_ids=[GROUP_ID_ADMIN])
 
     # Non-admin users cannot rewrite or delete a pet config entry
     with pytest.raises(Unauthorized):
