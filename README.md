@@ -13,6 +13,8 @@
   <img src="https://img.shields.io/badge/Home%20Assistant-2025.1%2B-blue.svg" alt="Home Assistant 2025.1+">
   <a href="https://github.com/Dujonkev/pet-manager-home-assistant/actions/workflows/validate.yml"><img src="https://github.com/Dujonkev/pet-manager-home-assistant/actions/workflows/validate.yml/badge.svg?branch=main" alt="Validation"></a>
   <a href="LICENSE"><img src="https://img.shields.io/github/license/Dujonkev/pet-manager-home-assistant" alt="Licence MIT"></a>
+  <a href="https://forum.hacf.fr/t/86724"><img src="https://img.shields.io/badge/forum-HACF-18BCF2" alt="Sujet sur le forum HACF"></a>
+  <a href="https://buymeacoffee.com/mrdjango"><img src="https://img.shields.io/badge/M'offrir%20un%20caf%C3%A9-FF813F?logo=buymeacoffee&logoColor=white" alt="M'offrir un café"></a>
 </p>
 
 Pet Manager tient un dossier séparé pour chaque animal (chien, chat ou autre) : profil, journal, calendrier et rappels de soins, boutons rapides, capteurs binaires et promenades. Tout reste **stocké localement** dans Home Assistant. L'intégration enregistre automatiquement sa **carte Lovelace v2** (FR/EN, courbe de poids SVG, carte Leaflet locale des promenades, export vétérinaire) et inclut une **application Android** sécurisée.
