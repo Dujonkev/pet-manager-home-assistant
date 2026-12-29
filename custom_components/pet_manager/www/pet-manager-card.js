@@ -1027,6 +1027,7 @@ class PetManagerCard extends HTMLElement {
       this.$("walk-pee").disabled = !w.active;
       this.$("walk-poop").disabled = !w.active;
       this.$("walk-end").disabled = !w.active;
+      this.$("walk-end").hidden = !w.active;
     }
   }
 
