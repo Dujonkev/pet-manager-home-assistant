@@ -704,6 +704,8 @@ public class MainActivity extends Activity {
         c.setRequestMethod(method);
         c.setConnectTimeout(10_000);
         c.setReadTimeout(20_000);
+        // Le jeton ne suit jamais une redirection vers un autre site.
+        c.setInstanceFollowRedirects(false);
         c.setRequestProperty("Authorization", "Bearer " + token());
         c.setRequestProperty("Content-Type", "application/json");
         try {
@@ -719,7 +721,7 @@ public class MainActivity extends Activity {
             if (code == 401) {
                 throw new HttpException(401, "Jeton refusé par Home Assistant. Vérifie-le dans les réglages.");
             }
-            if (code >= 400) {
+            if (code >= 300) {
                 String message = response;
                 try {
                     message = new JSONObject(response).optString("message", response);
@@ -735,10 +737,14 @@ public class MainActivity extends Activity {
     private static String read(InputStream in) throws IOException {
         if (in == null) return "";
         ByteArrayOutputStream out = new ByteArrayOutputStream();
-        byte[] buf = new byte[8192];
-        int n;
-        while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
-        in.close();
+        try (InputStream s = in) {
+            byte[] buf = new byte[8192];
+            int n;
+            while ((n = s.read(buf)) > 0) {
+                out.write(buf, 0, n);
+                if (out.size() > 8_000_000) throw new IOException("Réponse trop longue de Home Assistant.");
+            }
+        }
         return out.toString("UTF-8");
     }
 
@@ -2635,19 +2641,28 @@ public class MainActivity extends Activity {
                     bytes = Base64.decode(u.substring(u.indexOf(',') + 1), Base64.DEFAULT);
                 } else {
                     HttpURLConnection c = (HttpURLConnection) new URL(u).openConnection();
-                    c.setConnectTimeout(10_000);
-                    c.setReadTimeout(20_000);
-                    // Le jeton ne part que vers Home Assistant, jamais vers un autre site.
-                    if (u.startsWith(url() + "/")) c.setRequestProperty("Authorization", "Bearer " + token());
-                    if (c.getResponseCode() >= 400) throw new Exception("HTTP " + c.getResponseCode());
-                    ByteArrayOutputStream out = new ByteArrayOutputStream();
-                    try (InputStream in = c.getInputStream()) {
-                        byte[] buf = new byte[8192];
-                        int n;
-                        while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+                    try {
+                        c.setConnectTimeout(10_000);
+                        c.setReadTimeout(20_000);
+                        // Le jeton ne part que vers Home Assistant, jamais vers un autre site.
+                        if (u.startsWith(url() + "/")) {
+                            c.setInstanceFollowRedirects(false);
+                            c.setRequestProperty("Authorization", "Bearer " + token());
+                        }
+                        if (c.getResponseCode() >= 300) throw new Exception("HTTP " + c.getResponseCode());
+                        ByteArrayOutputStream out = new ByteArrayOutputStream();
+                        try (InputStream in = c.getInputStream()) {
+                            byte[] buf = new byte[8192];
+                            int n;
+                            while ((n = in.read(buf)) > 0) {
+                                out.write(buf, 0, n);
+                                if (out.size() > 10_000_000) throw new IOException("Photo trop volumineuse.");
+                            }
+                        }
+                        bytes = out.toByteArray();
+                    } finally {
+                        c.disconnect();
                     }
-                    c.disconnect();
-                    bytes = out.toByteArray();
                 }
                 bmp = circle(decodeScaled(bytes, k.dp(100)));
             } catch (Exception ignored) { }

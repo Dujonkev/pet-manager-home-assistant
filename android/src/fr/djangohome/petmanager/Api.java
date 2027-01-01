@@ -14,6 +14,7 @@ import java.nio.charset.StandardCharsets;
 /** Accès à Home Assistant hors de l'écran principal : widgets et suivi de promenade. */
 final class Api {
 
+    private static final int MAX_BYTES = 8_000_000;
     private final String url, token;
 
     Api(SharedPreferences prefs) throws Exception {
@@ -35,6 +36,8 @@ final class Api {
             c.setRequestMethod(method);
             c.setConnectTimeout(10_000);
             c.setReadTimeout(20_000);
+            // Le jeton ne suit jamais une redirection vers un autre site.
+            c.setInstanceFollowRedirects(false);
             c.setRequestProperty("Authorization", "Bearer " + token);
             c.setRequestProperty("Content-Type", "application/json");
             if (body != null) {
@@ -42,14 +45,27 @@ final class Api {
                 try (OutputStream os = c.getOutputStream()) { os.write(body.toString().getBytes(StandardCharsets.UTF_8)); }
             }
             int code = c.getResponseCode();
-            if (code >= 400) throw new MainActivity.HttpException(code, "HTTP " + code);
-            ByteArrayOutputStream out = new ByteArrayOutputStream();
-            try (InputStream in = c.getInputStream()) {
-                byte[] buf = new byte[8192];
-                int n;
-                while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+            byte[] data = readBytes(code >= 400 ? c.getErrorStream() : c.getInputStream());
+            if (code >= 300) {
+                String msg = "";
+                try { msg = new JSONObject(new String(data, StandardCharsets.UTF_8)).optString("message"); } catch (Exception ignored) { }
+                throw new MainActivity.HttpException(code, msg.isEmpty() ? "HTTP " + code : msg);
             }
-            return out.toByteArray();
+            return data;
         } finally { c.disconnect(); }
+    }
+
+    private static byte[] readBytes(InputStream in) throws Exception {
+        if (in == null) return new byte[0];
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        try (InputStream s = in) {
+            byte[] buf = new byte[8192];
+            int n;
+            while ((n = s.read(buf)) > 0) {
+                out.write(buf, 0, n);
+                if (out.size() > MAX_BYTES) throw new java.io.IOException("Réponse trop longue de Home Assistant.");
+            }
+        }
+        return out.toByteArray();
     }
 }
