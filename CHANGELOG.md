@@ -1,5 +1,9 @@
 # Journal des versions
 
+## 0.14.3 — application Android 2.4.1
+
+- **Application Android 2.4.1** : blocage des redirections sur les requêtes authentifiées (`Bearer`), plafond mémoire sur les réponses HTTP et photos, fermeture garantie des connexions dans `loadPhoto()` et messages d'erreur Home Assistant plus clairs dans les widgets et le suivi de promenade.
+
 ## 0.14.2
 
 - **Éditeur visuel** de la carte Pet Manager (`getConfigForm`).
