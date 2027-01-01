@@ -1,5 +1,11 @@
 # Journal des versions
 
+## 0.14.2
+
+- **Éditeur visuel** de la carte Pet Manager (`getConfigForm`).
+- **Carte** : le bouton « Terminer la promenade » est masqué quand aucune balade n'est en cours.
+- **Arrêt propre** : les minuteries d'actualisation sont annulées à l'arrêt de Home Assistant.
+
 ## 0.14.1
 
 - **Photos privées et authentifiées** : les photos envoyées ne sont plus enregistrées dans `/config/www/pet_manager/` (accessible sans connexion via `/local/`). Elles sont déplacées automatiquement au démarrage vers `/config/pet_manager/` et servies par une nouvelle entité `image` authentifiée (utilisée par la carte Home Assistant). La suppression d'un animal depuis la page Intégrations supprime désormais aussi sa photo et son journal.
